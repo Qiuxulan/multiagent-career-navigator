@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+data/learning/
+data/jobs/
+
+# Local credentials, generated output and machine-specific files
+/refresh_feishu_token.ps1
+/last_smoke.json
+/preview*.png
+.venv/
+.pytest_cache/
