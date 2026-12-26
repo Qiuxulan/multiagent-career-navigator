@@ -1,21 +1,47 @@
-# JNIT 2.0
+# JNIT 最小框架
 
-面向 IT 职业方向、行业方向与中长期学习路径规划的桌面工作台。先读[框架方案](JNIT-2.0-框架方案.md)，工程契约和方法索引见[详细设计](JNIT-2.0-系统设计方案.md)。
+保留四个角色的独立调用和按角色输出转交任务的动态调度，用于重新搭建系统。
 
-## 本地运行
+## 运行
 
-1. 安装 Python 3.11+，执行 `python -m pip install -r requirements.txt`。
-2. 在项目根目录的本机 `.env` 设置 `JNIT_LLM_API_KEY`，可选 `JNIT_LLM_MODEL`。环境变量优先。迁移环境也可读取相邻 `jnit2/.env`。
-3. 双击 `start.cmd` 或执行 `python -B desktop.py`。
-4. 可以选入文件夹，或在对话里单独写 `个人主页：https://example.com/profile`、`项目主页：https://example.com/project`。网页由服务提供方抓取，授权材料的命中片段用于模型分析。普通 URL 不会自动抓取。
-5. `python -B -m unittest -v` 运行冻结和界面测试，测试无需 API 密钥。
+Python 3.11 或更高版本，安装依赖。
 
-## 数据与对照
+```powershell
+python -m pip install -r requirements.txt
+```
 
-- `python -B download_resources.py` 获取已启用的本地课程快照并建立目录索引，所需资料放在本机 `data/learning`。各来源的使用和分发限制分别审核。
-- 历史 JD 可选导入。拿到原文件后，先核对实际字段，再执行 `python -m jnit.job_history path/to/jobs_ledger.jsonl.gz --start 2026-11-10 --end 2026-12-09 --title-field title --company-field company --city-field city`。导入只保存标题、公司、地域、原行号和历史区间。在桌面「判断依据」可查看历史候选。
-- 设置 `JNIT_RETRIEVAL_MODE=single` 使用单查询对照。默认 adaptive，保留本地优先和岗位有限扩搜。设置 `JNIT_SCHEDULER_MODE=rules` 关闭动态模式的同级模型排序。固定轮询可在桌面切换。
-- 可在群聊尝试比较后端和数据工程，输入「未来 24 周，每周投入 8 小时」，再发送「规划周期改为 16 周」观察失效范围。
+复制 `.env.example` 为 `.env` 并填写 API 密钥。为延续已有配置，也读取相邻 `jnit2/.env`，优先级为环境变量、本仓库配置、相邻旧配置。不会修改旧配置。
 
+单独调用一个角色。
 
-执行 `python -B -X utf8 replay_strategies.py` 可运行三场景 × 三种派单策略的冻结回放，输出逐例 JSON。
+```powershell
+python -B cli.py "梳理我提供的经历，列出待确认的能力" --role 个人分析
+```
+
+运行多角色讨论。
+
+```powershell
+python -B cli.py "我是大三学生，有 Python 项目经历，比较后端与数据工程未来半年的发展路径" --output runs/discussion.json
+```
+
+通过 `--first-role` 指定起始角色，`--max-turns` 设置轮数上限，默认八轮。
+
+## 调度方式
+
+每轮角色返回回答，以及可选的接手角色、具体任务和原因。调度器按该请求调用下一角色，允许回访。角色不再请求转交时结束。达到上限会标记未完成，转交非法或模型调用失败会明确报错。单角色模式记录转交建议但不执行。
+
+这是最小的角色转交机制。尚未接入文件读取、联网、学习资源数据库、证据验证、共享黑板、条件变更处理、桌面端及作业对照实验。角色的结束建议未经独立验收。所有历史发言直接传入后续角色，不能将其当作经过验证的事实。
+
+## 文件
+
+- `cli.py` 提供调用入口和 JSON 记录导出。
+- `jnit/agents.py` 定义角色、提示词和统一返回字段。
+- `jnit/model.py` 调用模型，记录用量和耗时，格式异常时重试一次。
+- `jnit/scheduler.py` 执行单角色任务或多轮转交。
+- `test_runtime.py` 用模拟模型验证独立调用、回访、结束与轮数限制。
+
+```powershell
+python -B -m unittest -v
+```
+
+模拟测试无需 API，不代表模型输出质量或作业验收结果。当前不自动启动桌面窗口。
