@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#214f42"><title>JNIT · 生涯讨论室</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script></head>
+<body>
+<aside class="sidebar">
+<a class="brand" href="/" aria-label="JNIT 首页"><span class="brand-mark">j<span>↗</span></span><div>JNIT<small>CAREER NAVIGATOR</small></div></a>
+<button class="new-button" id="new">＋ <span>开启新讨论</span><span>↗</span></button>
+<div class="section-label">讨论方式 <span>01</span></div>
+<nav class="role-list" aria-label="讨论角色">
+<button data-role="" class="role selected"><span class="role-symbol">✳</span><span>共同讨论<small>让不同视角相互启发</small></span><i></i></button>
+<button data-role="个人分析" class="role"><span class="role-symbol">◉</span><span>个人分析<small>梳理经历与能力</small></span><i></i></button>
+<button data-role="职业匹配" class="role"><span class="role-symbol">↗</span><span>职业匹配<small>比较方向与适配</small></span><i></i></button>
+<button data-role="行业分析" class="role"><span class="role-symbol">◈</span><span>行业分析<small>理解变化与机会</small></span><i></i></button>
+<button data-role="学习规划" class="role"><span class="role-symbol">▤</span><span>学习规划<small>安排长期成长路径</small></span><i></i></button>
+</nav>
+<div class="section-label history-label">最近讨论 <span id="history-count">00</span></div><div id="history" class="history"><p class="muted">你的下一步，从这里开始。</p></div>
+<div class="sidebar-bottom"><span class="status-dot" id="connection-dot"></span><span id="connection">正在连接服务</span><span class="local">本地运行</span></div>
+</aside>
+<main>
+<header class="topbar"><div><span class="breadcrumb">工作台</span><span class="slash">/</span><strong>生涯讨论室</strong></div><div class="header-actions"><span class="version">JNIT / 01</span><button class="text-button" id="export" disabled>导出记录 ↗</button></div></header>
+<div class="workspace">
+<section class="conversation">
+<div id="welcome" class="welcome">
+<div class="eyebrow"><span class="tiny-line"></span> A SPACE FOR YOUR NEXT CHAPTER</div>
+<h1>下一步，<br>向你想去的地方<span class="hero-star">✳</span></h1>
+<p class="intro">把一段经历、一个目标，或尚未确定的选择放在这里。<br>和四位顾问一起，慢慢理清未来的方向。</p>
+<div class="hero-line"><span>从真实的问题开始</span><span>01 — 03</span></div>
+<div class="examples">
+<button class="example" data-question="我是大三学生，做过 Python 和 Redis 课程项目，正在比较后端工程与数据工程。未来 24 周，每周投入 8 小时，应该如何选择方向和安排学习？"><span class="example-num">01 / 方向选择</span><strong>后端，还是数据工程？</strong><p>从已有项目出发，比较未来半年的成长方向。</p><span class="example-arrow">↗</span></button>
+<button class="example" data-question="请帮我梳理个人经历。我有深度学习基础，参与过一个具身智能科研项目。为了判断适合的发展方向，我应该如何描述项目中的职责、成果与能力？"><span class="example-num">02 / 认识自己</span><strong>把经历梳理清楚</strong><p>回看做过的事情，找出值得继续发展的能力。</p><span class="example-arrow">↗</span></button>
+<button class="example" data-question="我希望未来六个月向 AI 应用开发方向发展，每周可以投入 8 小时，已经掌握 Python。请给出分阶段的学习、项目实践与复盘建议。"><span class="example-num">03 / 阶段规划</span><strong>让目标落到每一阶段</strong><p>为学习、项目和复盘留出可持续的空间。</p><span class="example-arrow">↗</span></button>
+</div>
+</div>
+<div id="messages" class="messages" aria-live="polite"></div>
+<div id="thinking" class="thinking" hidden><span class="pulse"></span><div><strong id="thinking-role">个人分析正在思考</strong><small id="thinking-task"></small></div></div>
+<div id="error" class="error" role="alert" hidden></div>
+<div class="composer-wrap"><details class="material-picker" open><summary>添加个人资料 <span id="material-count">0</span></summary><div class="materials-setting"><div class="material-toolbar"><button id="pick-materials" type="button">添加文件夹</button><button id="pick-files" type="button">添加文件</button></div><div class="material-path-row"><input id="materials" type="text" autocomplete="off" placeholder="粘贴文件路径、GitHub 仓库、课程、个人网站或论文网址"><button id="add-material" type="button">添加</button></div><div id="material-list" class="material-list" role="list" aria-label="已添加的资料"></div><input id="person-name" type="text" autocomplete="off" placeholder="姓名或英文署名（选填，多个别名用分号分隔）"><span id="picker-status" role="status"></span><p class="budget-note">不用分类，直接添加即可。也可以在消息中写出路径或网址，并说明用途。添加只登记位置，不读取正文或访问网址。检查清单后，点击“开始分析”才读取并调用模型。</p></div></details><form id="composer"><label class="sr-only" for="question">输入你的问题</label><textarea id="question" rows="2" maxlength="6000" placeholder="说说你的经历，以及正在考虑的下一步……"></textarea><div class="composer-bottom"><span id="mode-label">✳ 共同讨论</span><div><span class="keyboard-hint">Enter 换行 · 点击开始分析才读取</span><button type="submit" id="send" aria-label="开始分析">开始分析 ↗</button><button type="button" id="stop" hidden>■ 停止分析</button></div></div></form><p class="composer-note">个人分析支持本地材料检索。其他角色可按需联网检索。关键建议请结合原始依据核实。</p></div>
+</section>
+<aside class="context-panel">
+<div class="panel-heading"><span>本次讨论</span><span class="panel-icon">↗</span></div>
+<div class="context-status"><span class="small-dot"></span><span id="run-status">等待一个好问题</span></div>
+<h2>让不同视角，<br>接着往下想。</h2><p class="context-copy">角色根据当前问题接力，也可以回到先前的判断，继续核查与调整。</p>
+<div class="divider"></div>
+<div class="small-label">正在关注</div><p id="current-task" class="current-task">你的背景、目标与选择条件。</p>
+<div class="small-label turn-label">协作过程 <span id="turn-count">0 轮</span></div><ol id="timeline" class="timeline"><li class="timeline-empty">开始后，在这里查看角色之间的任务转交。</li></ol>
+<div class="budget"><label for="max-turns">讨论轮数上限</label><select id="max-turns"><option value="16">16 轮</option><option value="20" selected>20 轮</option><option value="30">30 轮</option></select></div><p class="budget-note">群聊目标至少十次实际转交。次数不足或核查未完成会明确标记，达到上限保留当前结果。</p>
+<div class="stats" id="stats" hidden><span><b id="call-count">0</b>模型调用</span><span><b id="token-count">—</b>Token</span></div>
+<div class="context-footer"><span class="footer-symbol">✳</span><p>方向可以调整，<br>每一步都算数。</p></div>
+</aside>
+</div>
+</main>
+</body></html>
