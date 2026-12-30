@@ -1,196 +1,664 @@
-'use strict';
+/** JNIT Career Navigator main frontend entry (ES Module, zero-build). */
+import { readingRoom } from './js/reading.js';
+import { createRoomUI } from './js/room.js';
+import { api } from './js/api.js';
+import { LIMITS, TERMINAL_STATUSES } from './js/constants.js';
+import { byteLength, sanitizeFilename } from './js/format.js';
+import { createMaterialsController } from './js/materials.js';
+import { createSitesController } from './js/sites.js';
+import { groupQuestions } from './js/inbox.js';
+import { createPanelController } from './js/panel.js';
+import { createMessagesController } from './js/messages.js';
+import { createDeliveryController } from './deliveries.js';
+
 const $ = id => document.getElementById(id);
-const icons = {'个人分析':'◉','职业匹配':'↗','行业分析':'◈','学习规划':'▤','你':'↗'};
-let picking=false;
-let materialItems=[];
-let dismissedMessageLocations=new Set();
-let selectedRole = '', currentId = null, busy = false, displayed = 0, currentRun = null, timer;
-const esc = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function inline(text) {
-  return esc(text).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>');
-}
-function markdown(text) {
-  const lines = String(text).replace(/\r/g,'').split('\n'); let html = '', list = '', code = null;
-  const closeList = () => {if(list){html += '</'+list+'>';list='';}};
-  const cells = line => line.trim().replace(/^\||\|$/g,'').split('|').map(s=>s.trim());
-  for (let n=0;n<lines.length;n++) {
-    const line=lines[n];
-    if(line.trim().startsWith('```')) {closeList(); if(code!==null){html+='<pre><code>'+esc(code.join('\n'))+'</code></pre>';code=null;}else code=[];continue;}
-    if(code!==null){code.push(line);continue;}
-    if(line.includes('|') && n+1<lines.length && /^\s*\|?\s*:?-+:?\s*\|[\s|:\-]*$/.test(lines[n+1])) {
-      closeList();html+='<div class="table-wrap"><table><thead><tr>'+cells(line).map(c=>'<th>'+inline(c)+'</th>').join('')+'</tr></thead><tbody>';n+=2;
-      while(n<lines.length && lines[n].includes('|')){html+='<tr>'+cells(lines[n]).map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>';n++;}n--;html+='</tbody></table></div>';continue;
-    }
-    const item=line.match(/^\s*(?:([-*])|\d+[.)])\s+(.+)$/);
-    if(item){const type=item[1]?'ul':'ol';if(list!==type){closeList();list=type;html+='<'+type+'>';}html+='<li>'+inline(item[2])+'</li>';continue;}
-    closeList();
-    const heading=line.match(/^#{1,6}\s+(.+)$/);
-    if(heading)html+='<h3>'+inline(heading[1])+'</h3>';
-    else if(line.startsWith('> '))html+='<blockquote>'+inline(line.slice(2))+'</blockquote>';
-    else if(/^\s*[-*_]{3,}\s*$/.test(line))html+='<hr>';
-    else if(line.trim())html+='<p>'+inline(line)+'</p>';
+
+let selectedRole = '';
+let currentId = null;
+let currentRun = null;
+let busy = false;
+let submitting = false;
+let pollTimer = null;
+let pollVersion = 0;
+let pollAbort = null;
+let historyRuns = [];
+
+function clearPolling() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
   }
-  closeList();if(code!==null)html+='<pre><code>'+esc(code.join('\n'))+'</code></pre>';return html;
-}
-async function api(url, options={}) {
-  const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...options.headers}});
-  const body=await response.json();if(!response.ok)throw new Error(body.error || '服务暂时不可用');return body;
-}
-function error(message){$('error').textContent=message;$('error').hidden=false;}
-let pollVersion=0;
-function showStop(visible){
-  $('send').hidden=visible;
-  $('stop').hidden=!visible;
-  $('stop').disabled=false;
-  $('stop').textContent='■ 停止分析';
-  document.querySelector('.keyboard-hint').hidden=visible;
-}
-function setBusy(value){busy=value;if(!value)showStop(false);$('send').disabled=value||picking;$('new').disabled=value||picking;$('max-turns').disabled=value;for(const id of ['materials','person-name','pick-materials','pick-files','add-material'])$(id).disabled=value||picking;document.querySelectorAll('[data-role]').forEach(b=>b.disabled=value);$('export').disabled=value||!currentRun;renderMaterials();}
-function addMessage(role, answer, turn=null) {
-  const article=document.createElement('article');article.className='message'+(role==='你'?' user':'');
-  article.innerHTML='<div class="message-heading"><span class="avatar">'+(icons[role]||'✳')+'</span><strong>'+esc(role)+'</strong>'+(turn?'<small>第 '+turn.turn+' 轮</small>':'')+'</div><div class="message-body">'+markdown(answer)+'</div>';
-  if(turn?.next_role)article.innerHTML+='<details class="handoff"><summary>交给'+esc(turn.next_role)+'继续处理 ↗</summary><p>'+esc(turn.task)+'</p><p>原因 · '+esc(turn.reason)+'</p></details>';
-  if(turn?.dispatch){const info=document.createElement('details');info.className='dispatch-info';const title=document.createElement('summary');title.textContent='为什么安排这一轮？';const body=document.createElement('p');body.textContent=turn.dispatch.reason;const work=document.createElement('p');work.textContent='本轮处理 · '+turn.dispatch.question;const output=document.createElement('p');output.textContent='需要交付 · '+turn.dispatch.expected_output;info.append(title,body,work,output);article.append(info);}
-  if(turn?.personal){
-    const p=turn.personal;
-    const details=document.createElement('details');details.className='personal-evidence';
-    const summary=document.createElement('summary');summary.textContent='查看本轮依据与检索过程 ↗';details.append(summary);
-    const trace=document.createElement('p');trace.textContent='阶段 '+p.trace.phase+' · 命中 '+p.trace.local_hits+' 个文件片段 · '+(p.trace.supplemental?'已自动补查':'初次检索');details.append(trace);
-    for(const c of p.claims||[]){
-      const source=(p.sources||[]).find(s=>s.id===c.source);const box=document.createElement('div');box.className='evidence-item';
-      const title=document.createElement('strong');title.textContent='依据 '+((p.claims||[]).indexOf(c)+1)+' · '+c.fact;box.append(title);
-      const quote=document.createElement('blockquote');quote.textContent=c.quote;box.append(quote);
-      const loc=document.createElement('small');loc.textContent=source?(source.display_path||source.path)+(source.page?' · 第 '+source.page+' 页':'')+(source.start?' · '+source.start+'–'+source.end+(source.path.endsWith('.docx')?' 段':source.path.endsWith('.ipynb')?' 提取文本行':' 行'):'')+' · 版本 '+source.revision.slice(0,12):'来源待查';box.append(loc);if(source?.url){const link=document.createElement('a');link.href=source.url;link.textContent=' 查看原文 ↗';link.target='_blank';link.rel='noopener noreferrer';box.append(link);}details.append(box);
-    }
-    for(const paper of p.papers||[]){const authors=document.createElement('p');authors.textContent='论文作者顺序 · '+paper.authors.map((name,i)=>(i+1)+'. '+name).join('；');details.append(authors);}
-    if(p.gaps?.length){const gaps=document.createElement('p');gaps.textContent='判断边界 · '+p.gaps.join('；');details.append(gaps);}
-    article.append(details);
+  if (pollAbort) {
+    pollAbort.abort();
+    pollAbort = null;
   }
-  $('messages').append(article);
 }
-const statuses={stopped:'分析已停止，可继续追问',running:'讨论进行中',completed:'本次讨论已结束',single_completed:'单角色任务已完成',turn_limit:'已达轮数上限，结果待完善',error:'本轮未能完成',insufficient_work:'有效工作不足，未达到协作目标',needs_revision:'仍有核查或修订未完成'};
-function panel(run){
-  $('run-status').textContent=statuses[run.status]||'等待一个好问题';
-  $('current-task').textContent=run.active_task||run.goal;
-  $('turn-count').textContent=run.turns.length+' 轮 · '+Math.max(0,run.turns.length-1)+' 次转交';
-  $('timeline').innerHTML=run.turns.map(t=>'<li>'+esc(t.role)+'<small>'+esc(t.next_role?'→ '+t.next_role+' · '+t.task:'完成本轮回答')+'</small></li>').join('')||(run.status==='stopped'?'':'<li class="timeline-empty">角色正在处理第一个任务。</li>');
-  const calls=(run.calls||[]).filter(c=>!c.tool);const usage=calls.filter(c=>c.usage&&typeof c.usage.total_tokens==='number');
-  $('stats').hidden=!calls.length;$('call-count').textContent=calls.length;$('token-count').textContent=usage.length?usage.reduce((s,c)=>s+c.usage.total_tokens,0).toLocaleString():'—';
+
+function showError(message, { showRetry = false } = {}) {
+  $('error-text').textContent = message;
+  $('poll-retry').hidden = !showRetry;
+  $('error').hidden = false;
 }
-function render(run){
-  materialItems=run.resources||[];$('person-name').value=run.names||'';renderMaterials();
-  currentRun=run;panel(run);
-  for(let i=displayed;i<run.turns.length;i++)addMessage(run.turns[i].role,run.turns[i].answer,run.turns[i]);
-  displayed=run.turns.length;
-  $('thinking').hidden=run.status!=='running';
-  $('thinking-role').textContent=(run.active_role||'顾问')+'正在思考';$('thinking-task').textContent=run.active_task||'';
-  if(run.status!=='running'){
-    setBusy(false);clearTimeout(timer);
-    if(run.error)error(run.error);
-    if(!$('messages').querySelector('.run-end')){const end=document.createElement('div');end.className='run-end';end.textContent=statuses[run.status];$('messages').append(end);}
+
+function hideError() {
+  $('error').hidden = true;
+  $('poll-retry').hidden = true;
+  $('error-text').textContent = '';
+}
+
+function showStopButton(visible) {
+  $('send').hidden = visible && Boolean(selectedRole);
+  $('send').setAttribute("aria-label",visible?"发送消息":"开始分析");
+  if(!visible)$('pause').hidden=true;
+  $('stop').hidden = !visible;
+  $('stop').disabled = false;
+  $('stop-label').textContent = '结束';
+  const hint = document.querySelector('.keyboard-hint');
+  if (hint) hint.hidden = visible;
+}
+
+// Controllers
+const panel = createPanelController({
+  topbarTitleEl: $('topbar-title'),
+  topbarStatusEl: $('topbar-status'),
+  runStatusEl: $('run-status'),
+  currentTaskEl: $('current-task'),
+  turnCountEl: $('turn-count'),
+  timelineEl: $('timeline'),
+  statsEl: $('stats'),
+  callCountEl: $('call-count'),
+  tokenCountEl: $('token-count'),
+  durationCountEl: $('duration-count'),
+  retryCountEl: $('retry-count'),
+  maxTurnsEl: $('max-turns'),
+  budgetNoteEl: $('budget-note'),
+});
+
+const delivery = createDeliveryController({
+  panelEl: $('deliveries'),
+  backdropEl: $('workbench-backdrop'),
+  titleEl: $('delivery-title'),
+  tabsEl: $('delivery-tabs'),
+  pagesEl: $('delivery-pages'),
+  noteEl: $('delivery-note'),
+  openReportBtn: $('open-report'),
+  openReportLabelEl: $('open-report-label'),
+  closeBtn: $('close-delivery'),
+  fullscreenBtn: $('toggle-fullscreen'),
+  saveSectionBtn: $('save-section'),
+  saveReportBtn: $('save-report'),
+  onJumpToTurn: turnNo => messages.jumpToTurn(turnNo),
+});
+
+const messages = createMessagesController({
+  containerEl: $('messages'),
+  onOpenTurnMessage: message => delivery.openTurnMessage(message),
+  onOpenReport: report => delivery.openReport(report, null),
+});
+
+const sites = createSitesController({
+  openBtn: $('site-open'),
+  openLabelEl: $('site-open-label'),
+  dialogEl: $('site-dialog'),
+  formEl: $('site-form'),
+  jobEl: $('site-job'),
+  industryEl: $('site-industry'),
+  learningEl: $('site-learning'),
+  groupsEl: $('site-groups'),
+  errorEl: $('site-error'),
+  defaultBtn: $('site-default'),
+  cancelBtn: $('site-cancel'),
+  cancelTopBtn: $('site-cancel-top'),
+  getBusy: () => busy || submitting,
+});
+
+const materials = createMaterialsController({
+  countEl: $('material-count'),
+  chipsEl: $('material-chips'),
+  listEl: $('material-list'),
+  drawerEl: $('material-drawer'),
+  toggleBtn: $('material-toggle'),
+  inputEl: $('materials'),
+  addBtn: $('add-material'),
+  pickFolderBtn: $('pick-materials'),
+  pickFilesBtn: $('pick-files'),
+  nameEl: $('person-name'),
+  statusEl: $('picker-status'),
+  questionEl: $('question'),
+  getBusy: () => busy || submitting,
+  onPickingChange: () => syncInteractiveStates(),
+});
+
+const questions=groupQuestions();
+const room=createRoomUI({
+  run:()=>currentRun,getId:()=>currentId,error:showError,refresh:()=>pollCurrentRun(currentId),
+  select:setSelectedRole
+});
+const drafts=new Map();
+
+const reading=readingRoom({room,getRun:()=>currentRun,error:message=>showError(message)});
+function syncInteractiveStates() {
+  const locked = busy || submitting;
+  const picking = materials.isPicking();
+  if (!locked) showStopButton(false);
+  $('send').disabled = submitting || picking || (busy && !!selectedRole);
+  $('new').disabled = locked || picking;
+  $('max-turns').disabled = locked;
+  $('site-open').disabled = locked;
+  document.querySelectorAll('.role-list [data-role]').forEach(btn => { btn.disabled = locked || picking; });
+  document.querySelectorAll('.history-item').forEach(btn => { btn.disabled = locked; });
+  $('export').disabled = locked || !currentRun;
+  materials.render();
+}
+
+function setBusy(value) {
+  busy = Boolean(value);
+  syncInteractiveStates();
+}
+
+function setSelectedRole(role) {
+  if(selectedRole!==(role||'')){
+    drafts.set(selectedRole,$('question').value);
+    $('question').value=drafts.get(role||'')||'';
+    materials.syncFromQuestion();
+  }
+  selectedRole = role || '';
+  document.querySelectorAll('[data-role]').forEach(btn => {
+    const active = btn.dataset.role === selectedRole;
+    btn.classList.toggle('selected', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const labelEl = $('mode-label');
+  labelEl.hidden=!!selectedRole;
+  $('solo-name').hidden=!selectedRole;
+  $('solo-name').textContent='独立任务 · '+selectedRole;
+  $('question').placeholder=selectedRole?'单独向'+selectedRole+'提问，生成独立产物':'补充条件，或输入 @ 指定一位顾问…';
+  $('pace').hidden=!!selectedRole;
+  const soloGoals={'个人分析':'核对项目材料，区分个人贡献与团队成果。','职业匹配':'检索具体岗位，对照必要条件与加分项。','行业分析':'查找真实业务案例，核对来源与适用范围。','学习规划':'按可用时间规划练习、交付物和验收标准。'};
+  document.querySelector('#welcome h1').textContent=selectedRole?selectedRole+' · 独立任务':'想从哪里开始准备？';
+  document.querySelector('#welcome .intro').textContent=soloGoals[selectedRole]||'说说你在考虑的方向，或带上一份项目资料，和四位顾问一起聊聊。';
+  document.querySelectorAll('#welcome button').forEach(b=>b.hidden=!!selectedRole);
+  panel.setRoleBudgetHint(selectedRole);
+}
+
+function renderHistoryList() {
+  $('history-count').textContent = String(historyRuns.length).padStart(2, '0');
+  const container = $('history');
+  container.replaceChildren();
+  if (!historyRuns.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted-empty';
+    empty.textContent = '你的下一步，从这里开始。';
+    container.append(empty);
+    return;
+  }
+
+  for (const item of historyRuns) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-item' + (item.id === currentId ? ' active' : '');
+    btn.title = `${item.goal}${item.created ? ` (${item.created})` : ''}`;
+    btn.disabled = busy || submitting;
+
+    const dot = document.createElement('span');
+    dot.className = 'history-dot';
+    dot.dataset.status = item.status || '';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const text = document.createElement('span');
+    text.className = 'history-text';
+    text.textContent = item.goal;
+
+    btn.append(dot, text);
+    btn.addEventListener('click', () => {
+      closeMobileDrawers();
+      loadRun(item.id);
+    });
+    container.append(btn);
+  }
+}
+
+async function refreshHistory() {
+  try {
+    const runs = await api('/api/runs');
+    if (Array.isArray(runs)) {
+      historyRuns = runs;
+      renderHistoryList();
+    }
+    return historyRuns;
+  } catch {
+    return historyRuns;
+  }
+}
+
+let cachedParent = null;
+async function withHistory(run) {
+  if (!run.parent_id) return run;
+  if (cachedParent?.id !== run.parent_id) {
+    const history=await api('/api/runs/'+encodeURIComponent(run.id)+'/history',{cache:'no-store'});
+    cachedParent={id:run.parent_id,...history};
+  }
+  return {...run,historySegments:cachedParent.segments,historyPartial:cachedParent.partial};
+}
+
+function applyRunSnapshot(run, { syncInputs = false } = {}) {
+  // Never store private inbox text inside currentRun
+  const { private: _ignoredPrivate, ...publicRun } = run || {};
+  const follow = reading.before();
+  currentRun = publicRun;
+  room.snapshot(publicRun);
+  const earlier=$('previous-version');
+  earlier.hidden=!publicRun.parent_id||publicRun.status==='running';
+  earlier.onclick=()=>loadRun(publicRun.parent_id);
+
+  if (syncInputs) {
+    sites.restore(publicRun.site_settings, { markTouched: false });
+    materials.loadFromRun(publicRun);
+  } else if (busy && Array.isArray(publicRun.resources) && publicRun.resources.length) {
+    // Update live/final indexing status badges during active run polling without clobbering post-run edits
+    materials.loadFromRun(publicRun);
+  }
+
+  $('welcome').hidden = true;
+  if (publicRun.historyPartial) showError('有一段历史存档缺失，已保留能找到的讨论记录。');
+  panel.render(publicRun);
+  messages.reconcileRun(publicRun);
+  questions.update(publicRun);
+  delivery.refresh(publicRun);
+
+  const running = publicRun.status === 'running';
+  $('thinking').hidden = !running;
+  if (running) {
+    $('thinking-role').textContent = `${publicRun.active_role || '顾问'}正在思考`;
+    $('thinking-task').textContent = publicRun.active_task || '';
+  }
+  reading.update(publicRun,follow);
+
+  if (TERMINAL_STATUSES.has(publicRun.status)) {
+    clearPolling();
+    setBusy(false);
+    if (publicRun.error) {
+      showError(publicRun.error);
+    }
     refreshHistory();
   }
 }
-async function poll(){
-  const version=++pollVersion;
-  try{
-    const run=await api('/api/runs/'+currentId);
-    if(version!==pollVersion)return;
-    render(run);
-    if(run.status==='running')timer=setTimeout(poll,1000);
-  }catch(e){
-    if(version!==pollVersion)return;
-    error(e.message);$('thinking').hidden=true;setBusy(false);
+
+async function pollCurrentRun(expectedId) {
+  const targetId = expectedId || currentId;
+  if (!targetId) return;
+  const version = ++pollVersion;
+  clearPolling();
+  pollAbort = new AbortController();
+
+  try {
+    const run = await withHistory(await api(`/api/runs/${encodeURIComponent(targetId)}`, {
+      cache: 'no-store',
+      signal: pollAbort.signal,
+    }));
+    if (version !== pollVersion || currentId !== targetId) return;
+    hideError();
+    applyRunSnapshot(run, { syncInputs: false });
+    if (run.status === 'running') {
+      pollTimer = setTimeout(() => pollCurrentRun(targetId), 1000);
+    }
+  } catch (err) {
+    if (err.isAbort || version !== pollVersion || currentId !== targetId) return;
+    // Query failure does NOT imply backend has stopped. Keep stop & retry controls available.
+    $('thinking').hidden = true;
+    if (err.status === 404) {
+      setBusy(false);
+      showError(err.message);
+      refreshHistory();
+      return;
+    }
+    showError(`${err.message}（若任务仍在后台运行，可点击右侧重新检查状态或直接停止）`, { showRetry: true });
+    if (busy) {
+      showStopButton(true);
+    }
   }
 }
-$('stop').onclick=async()=>{
-  if(!busy||!currentId||$('stop').disabled)return;
-  clearTimeout(timer);
-  ++pollVersion;
-  $('stop').disabled=true;
-  $('stop').textContent='正在停止…';
-  $('error').hidden=true;
-  try{
-    const run=await api('/api/runs/'+currentId+'/stop',{method:'POST'});
-    render(run);
-  }catch(e){
-    error('未能确认停止状态，正在重新检查。'+e.message);
-    showStop(true);
-    poll();
+
+async function loadRun(id) {
+  if (busy || submitting || !id) return;
+  const version = ++pollVersion;
+  clearPolling();
+  hideError();
+  delivery.close();
+
+  try {
+    const run = await withHistory(await api(`/api/runs/${encodeURIComponent(id)}`, { cache: 'no-store' }));
+    if (busy || submitting || version !== pollVersion) return;
+
+    questions.clear();setSelectedRole(run.solo||'');$('mode-label').value='';$('question').value='';drafts.clear();
+    currentId = id;
+    applyRunSnapshot(run, { syncInputs: true });
+    renderHistoryList();
+
+    if (run.status === 'running') {
+      setBusy(true);
+      showStopButton(true);
+      pollCurrentRun(id);
+    } else {
+      setBusy(false);
+    }
+  } catch (err) {
+    if (err.isAbort) return;
+    showError(err.message);
+    if (err.status === 404) refreshHistory();
   }
-};
-async function refreshHistory(){
-  try{const runs=await api('/api/runs');$('history-count').textContent=String(runs.length).padStart(2,'0');$('history').innerHTML='';
-    for(const run of runs){const b=document.createElement('button');b.textContent=run.goal;b.title=run.goal;b.onclick=()=>loadRun(run.id);$('history').append(b);}
-  }catch(e){/* History is optional when the local service disconnects. */}
 }
-async function loadRun(id){
-  if(busy)return;
-  try{const run=await api('/api/runs/'+id);if(busy)return;clearTimeout(timer);currentId=id;displayed=0;$('messages').innerHTML='';$('error').hidden=true;$('welcome').hidden=true;for(const t of run.context||[])addMessage(t.role==='用户'?'你':t.role,t.answer,t.turn?t:null);addMessage('你',run.goal);render(run);if(run.status==='running'){setBusy(true);showStop(true);poll();}}
-  catch(e){error(e.message);}
+
+function resetToNewDiscussion() {
+  if (busy || submitting || materials.isPicking()) return;
+  pollVersion++;
+  clearPolling();
+  cachedParent=null;
+  reading.reset();questions.clear();room.snapshot({});setSelectedRole('');drafts.clear();$('mode-label').value='';
+  currentId = null;
+  currentRun = null;
+  hideError();
+  messages.clear();
+  panel.reset();
+  materials.reset();
+  sites.reset();
+  delivery.close();
+  delivery.refresh({});
+  $('welcome').hidden = false;
+  $('thinking').hidden = true;
+  $('question').value = '';
+  syncInteractiveStates();
+  renderHistoryList();
+  $('question').focus();
 }
-$('composer').addEventListener('submit',async event=>{
-  event.preventDefault();const goal=$('question').value.trim();if(busy||picking||!goal)return;
-  if($('materials').value.trim()){addMaterial($('materials').value.trim());$('materials').value='';$('picker-status').textContent='已加入清单。检查后再点击开始分析。';return;}
-  $('error').hidden=true;setBusy(true);
-  try{
-    const job=await api('/api/runs',{method:'POST',body:JSON.stringify({start_analysis:true,goal,role:selectedRole||null,parent_id:currentId,max_turns:Number($('max-turns').value),resources:materialItems.map(r=>({location:r.location,label:r.label})),names:$('person-name').value.trim()})});
-    clearTimeout(timer);currentId=job.id;currentRun=null;displayed=0;$('welcome').hidden=true;$('messages').querySelectorAll('.run-end').forEach(e=>e.remove());
-    addMessage('你',goal);$('question').value='';$('thinking').hidden=false;showStop(true);poll();refreshHistory();
-  }catch(e){error(e.message);setBusy(false);}
+
+async function handleSubmit(event) {
+  event.preventDefault();
+  if (submitting || materials.isPicking() || (busy && selectedRole)) return;
+  const raw=$('question').value.trim();
+  const typed=raw.match(/^[@＠](个人分析|职业匹配|行业分析|学习规划)\s*/);
+  const target=selectedRole?'':typed?.[1]||$('mode-label').value;
+  const goal=typed&&!selectedRole?raw.slice(typed[0].length).trim():raw;
+  const sentTo=target ? {client_id:crypto.randomUUID(),input:typed?'typed':'picker'} : null;
+  if(busy&&goal&&currentId){
+    $('send').disabled=true;
+    try{
+      const receipt=await room.post({type:'public',target,text:goal,mention_trace:sentTo,reply_key:questions.key(target)});
+      if (target && (receipt?.target!==target || receipt?.delivery?.client_id!==sentTo.client_id)) throw new Error('指定顾问未确认收件，请检查讨论记录。');
+      questions.clear();$('question').value='';$('mode-label').value='';
+      await pollCurrentRun();
+    }catch(e){
+      if(/本轮已经结束/.test(e.message)&&currentId){
+        await pollCurrentRun(currentId);
+        if(!busy&&$('question').value.trim()===raw)return handleSubmit(event);
+      }
+      showError(e.message);
+    }
+    finally{syncInteractiveStates();}
+    return;
+  }
+  if (!goal) {
+    $('question').focus();
+    return;
+  }
+  if (goal.length > LIMITS.MAX_GOAL_LEN) {
+    showError(`问题长度不能超过 ${LIMITS.MAX_GOAL_LEN} 字。`);
+    return;
+  }
+
+  // If user pasted a material path/URL without clicking Add, commit it first so they can verify scope
+  if (materials.commitPendingInput()) return;
+
+  const maxTurns = panel.getMaxTurns();
+  if (!selectedRole && (maxTurns < LIMITS.GROUP_MIN_TURNS || maxTurns > LIMITS.MAX_TURNS)) {
+    showError(`后台执行步数上限需为 ${LIMITS.GROUP_MIN_TURNS}–${LIMITS.MAX_TURNS} 的整数。`);
+    return;
+  }
+
+  const { resources, names } = materials.getPayload();
+  const isFollowUp = Boolean(currentId);
+  const payload = {
+    start_analysis: true, pace: $('pace').value,
+    goal,
+    role: selectedRole || null,
+    parent_id: currentId || null,
+    mention: target, mention_trace:sentTo, reply_key:questions.key(target),
+    max_turns: maxTurns,
+    resources,
+    names,
+  };
+
+  const reqSites = sites.getForRequest(isFollowUp);
+  if (reqSites !== undefined) {
+    payload.site_settings = reqSites;
+  }
+
+  const bodyStr = JSON.stringify(payload);
+  if (byteLength(bodyStr) > LIMITS.MAX_PAYLOAD_BYTES) {
+    showError('提交内容超过 80,000 字节上限，请精简问题或减少资料清单后再提交。');
+    return;
+  }
+
+  hideError();
+  submitting = true;
+  syncInteractiveStates();
+  $('send').textContent = '正在创建…';
+
+  try {
+    const job = await api('/api/runs', {
+      method: 'POST',
+      body: bodyStr,
+      timeoutMs: 25000,
+    });
+    if (!job?.id) {
+      throw new Error('服务未返回有效任务编号。');
+    }
+
+    if (target && (job.target!==target || job.client_id!==sentTo.client_id)) throw new Error('这条消息没有取得指定顾问的回执，请刷新历史记录核对。');
+    pollVersion++;
+    clearPolling();
+    questions.clear();currentId = job.id;
+    $('mode-label').value='';
+    currentRun = null;
+    submitting = false;
+    sites.restore(sites.getSettings(), { markTouched: false });
+    setBusy(true);
+
+    $('welcome').hidden = true;
+    $('question').value = '';
+      delivery.close();
+    delivery.refresh({});
+    if (!isFollowUp) {
+      messages.clear();
+    }
+    messages.appendOptimisticUser(goal);
+    $('thinking').hidden = false;
+    $('thinking-role').textContent = `${selectedRole || '个人分析'}正在思考`;
+    $('thinking-task').textContent = goal;
+    showStopButton(true);
+
+    pollCurrentRun(job.id);
+    refreshHistory();
+  } catch (err) {
+    submitting = false;
+    setBusy(false);
+
+    if (err.isTimeout || err.isNetworkError) {
+      // Check history once instead of auto-retrying POST (prevents duplicate paid runs)
+      const runs = await refreshHistory();
+      const runningJob = runs.find(r => r.status === 'running');
+      if (runningJob) {
+        showError('创建请求连接中断，但检测到后台已有正在运行的讨论，已为你切换至该任务。');
+        loadRun(runningJob.id);
+        return;
+      }
+      showError(`${err.message} 请先确认历史列表中没有重复任务后再决定是否重新提交。`);
+      return;
+    }
+
+    showError(err.message);
+    if (err.status === 409) {
+      refreshHistory();
+    }
+  } finally {
+    $('send').innerHTML =
+      (busy?'<span>发送</span>':'<span>开始分析</span>') +
+      '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  }
+}
+
+async function handleStop() {
+  if (!busy || !currentId || $('stop').disabled) return;
+  const targetId = currentId;
+  pollVersion++;
+  clearPolling();
+  $('stop').disabled = true;
+  $('stop-label').textContent = '正在停止…';
+  hideError();
+
+  try {
+    const stoppedRun = await api(`/api/runs/${encodeURIComponent(targetId)}/stop`, {
+      method: 'POST',
+    });
+    if (currentId !== targetId) return;
+    applyRunSnapshot(await withHistory(stoppedRun), { syncInputs: false });
+
+    // Follow-up GET to confirm final server snapshot and any pending inbox questions
+    try {
+      const confirmed = await api(`/api/runs/${encodeURIComponent(targetId)}`, { cache: 'no-store' });
+      if (currentId === targetId) {
+        applyRunSnapshot(await withHistory(confirmed), { syncInputs: false });
+      }
+    } catch {
+      // Already rendered the stop response safely
+    }
+  } catch (err) {
+    showError(`未能确认停止状态，正在重新核对：${err.message}`, { showRetry: true });
+    showStopButton(true);
+    pollCurrentRun(targetId);
+  }
+}
+
+function handleExportJson() {
+  if (!currentRun || busy || submitting) return;
+  // Defense-in-depth: strip any private property before exporting developer JSON
+  const { private: _omitPrivate, historySegments: _localPlayback, ...safeRun } = currentRun;
+  const blob = new Blob([JSON.stringify(safeRun, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${sanitizeFilename(`jnit-${(currentId || 'run').slice(0, 8)}`)}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function closeMobileDrawers() {
+  document.body.classList.remove('sidebar-open', 'context-open');
+  $('context-toggle')?.setAttribute('aria-expanded', 'false');
+}
+
+// Event Wiring
+$('question').addEventListener('input',e=>{
+  if(!selectedRole&&/^[@＠]$/.test(e.target.value.trim())){
+    try { $('mode-label').showPicker?.(); } catch {}
+  }
 });
-$('question').addEventListener('input',syncMessageMaterials);
-document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selectedRole=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('selected',x===b));$('mode-label').textContent=(icons[selectedRole]||'✳')+' '+(selectedRole||'共同讨论');$('question').focus();});
-document.querySelectorAll('[data-question]').forEach(b=>b.onclick=()=>{if(busy)return;$('question').value=b.dataset.question;syncMessageMaterials();$('question').focus();});
-$('new').onclick=()=>{if(busy)return;clearTimeout(timer);currentId=null;currentRun=null;displayed=0;materialItems=[];dismissedMessageLocations.clear();$('materials').value='';$('person-name').value='';renderMaterials();$('welcome').hidden=false;$('messages').innerHTML='';$('error').hidden=true;$('thinking').hidden=true;$('question').value='';$('export').disabled=true;$('stats').hidden=true;$('run-status').textContent='等待一个好问题';$('current-task').textContent='你的背景、目标与选择条件。';$('turn-count').textContent='0 轮';$('timeline').innerHTML='<li class="timeline-empty">开始后，在这里查看角色之间的任务转交。</li>';};
-$('export').onclick=()=>{if(!currentRun)return;const url=URL.createObjectURL(new Blob([JSON.stringify(currentRun,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='jnit-'+currentId.slice(0,8)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-api('/api/status').then(s=>{$('connection').textContent=s.configured?'API 已配置':'待配置 API';$('connection-dot').classList.toggle('ready',s.configured);}).catch(()=>{$('connection').textContent='服务未连接';});
-refreshHistory();
-
-
-function renderMaterials(){
-  $('material-count').textContent=materialItems.length;
-  $('material-list').innerHTML='';
-  for(let i=0;i<materialItems.length;i++){
-    const item=materialItems[i],row=document.createElement('div');row.className='material-row';row.setAttribute('role','listitem');
-    const text=document.createElement('div');const title=document.createElement('strong');title.textContent=item.label||item.location.split(/[\\/]/).filter(Boolean).pop()||item.location;
-    const location=document.createElement('small');location.textContent=item.location;
-    const state=document.createElement('small');state.textContent=item.status==='ready'?'已读取'+(item.file_count!==undefined?' · '+item.file_count+' 个文件':''):item.status==='error'?'读取失败 · '+item.error:(busy?'本次分析正在处理':'未读取 · 点击开始分析后处理');
-    text.append(title,location,state);row.append(text);
-    const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','移除 '+title.textContent);remove.disabled=busy||picking;remove.onclick=()=>{dismissedMessageLocations.add(item.location);materialItems.splice(i,1);renderMaterials();};row.append(remove);$('material-list').append(row);
+$('mode-label').addEventListener('change',()=>{
+  $('question').value=$('question').value.replace(/^\s*[@＠]\s*/,'');
+  $('question').focus();
+});
+$('composer').addEventListener('submit', handleSubmit);
+$('stop').addEventListener('click', handleStop);
+$('new').addEventListener('click', () => {
+  closeMobileDrawers();
+  resetToNewDiscussion();
+});
+$('export').addEventListener('click', handleExportJson);
+$('open-report').addEventListener('click', () => {
+  if (currentRun?.report) {
+    closeMobileDrawers();
+    delivery.openReport(currentRun.report, null);
   }
-}
-function addMaterial(location,fromMessage=false){
-  location=location.trim().replace(/^["']|["']$/g,'');
-  if(location&&!materialItems.some(r=>r.location===location))materialItems.push({location,fromMessage});
-  renderMaterials();
-}
-function syncMessageMaterials(){
-  if(busy||picking)return;
-  const text=$('question').value;
-  const addresses=new Set();
-  const pattern=/https?:\/\/[^\s<>"'，。；）]+|[A-Za-z]:[\\/][^\r\n"“”'，。；]+/g;
-  for(const match of text.matchAll(pattern)){
-    const location=match[0].trim().replace(/[;)）]+$/g,'');
-    if(location)addresses.add(location);
-  }
-  materialItems=materialItems.filter(r=>!r.fromMessage||addresses.has(r.location));
-  for(const location of addresses){if(!dismissedMessageLocations.has(location))addMaterial(location,true);}
-  renderMaterials();
-}
-$('add-material').onclick=()=>{addMaterial($('materials').value);$('materials').value='';};
-$('materials').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('add-material').click();}});
-async function pickMaterials(mode){
-  if(busy||picking)return;
-  picking=true;setBusy(false);$('picker-status').textContent='请在系统窗口中选择资料，可取消。';
-  try{
-    const result=await api('/api/materials/pick',{method:'POST',body:JSON.stringify({mode})});
-    if(!result.cancelled){for(const path of result.paths)addMaterial(path);$('picker-status').textContent='已添加，尚未读取。点击开始分析后处理。';}
-    else $('picker-status').textContent='已取消，已有资料保留。';
-  }catch(e){$('picker-status').textContent=e.message;}
-  finally{picking=false;setBusy(false);}
-}
-$('pick-materials').onclick=()=>pickMaterials('folder');
-$('pick-files').onclick=()=>pickMaterials('files');
-renderMaterials();
+});
+
+$('dev-mode').addEventListener('click', () => {
+  const on = document.body.classList.toggle('developer');
+  $('dev-mode').setAttribute('aria-pressed', String(on));
+  $('dev-mode').textContent = on ? '退出答辩模式' : '答辩模式';
+});
+
+$('poll-retry').addEventListener('click', () => {
+  if (!currentId) return;
+  hideError();
+  pollCurrentRun(currentId);
+});
+$('error-dismiss').addEventListener('click', hideError);
+
+document.querySelectorAll('[data-role]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (submitting || (busy&&selectedRole) || (busy && !currentRun)) return;
+    if(busy)return;
+    if(currentId && selectedRole!==btn.dataset.role){
+      resetToNewDiscussion();
+    }
+    room.open(btn.dataset.role);
+    closeMobileDrawers();
+    $('question').focus();
+  });
+});
+
+document.querySelectorAll('[data-question]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (busy || submitting) return;
+    $('question').value = btn.dataset.question;
+    materials.syncFromQuestion();
+    $('question').focus();
+  });
+});
+
+// Mobile/Medium responsive drawers
+$('sidebar-toggle')?.addEventListener('click', () => {
+  document.body.classList.toggle('sidebar-open');
+  document.body.classList.remove('context-open');
+});
+$('sidebar-close')?.addEventListener('click', closeMobileDrawers);
+$('sidebar-backdrop')?.addEventListener('click', closeMobileDrawers);
+
+$('context-toggle')?.addEventListener('click', () => {
+  const open = document.body.classList.toggle('context-open');
+  document.body.classList.remove('sidebar-open');
+  $('context-toggle').setAttribute('aria-expanded', String(open));
+});
+$('context-close')?.addEventListener('click', closeMobileDrawers);
+$('context-backdrop')?.addEventListener('click', closeMobileDrawers);
+
+// Clean up timers & in-flight browser fetches on page leave (does not stop backend task)
+window.addEventListener('pagehide', () => {
+  clearPolling();
+  questions.clear();
+});
+
+// Bootstrapping
+setSelectedRole('');
+panel.reset();
+syncInteractiveStates();
+
+api('/api/status')
+  .then(status => {
+    $('connection').textContent = status.configured ? 'API 已配置' : '待配置 API';
+    $('connection-dot').classList.toggle('ready', Boolean(status.configured));
+    $('connection-dot').classList.remove('offline');
+    sites.renderGroups(status.site_groups || {});
+  })
+  .catch(() => {
+    $('connection').textContent = '服务未连接';
+    $('connection-dot').classList.remove('ready');
+    $('connection-dot').classList.add('offline');
+  });
+
+refreshHistory().then(history=>{
+  const wanted=new URL(location.href).searchParams.get('run');
+  if(wanted&&history.some(item=>item.id===wanted))loadRun(wanted);
+});

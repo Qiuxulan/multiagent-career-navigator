@@ -1,0 +1,5 @@
+case,input,expected
+T01,missing_slot,400
+T02,duplicate_request_id,same_booking_id
+T03,same_room_same_slot_different_id,409
+T04,cancel_then_book,201

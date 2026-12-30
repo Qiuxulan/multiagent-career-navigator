@@ -2,6 +2,7 @@
 import hashlib
 from copy import deepcopy
 from datetime import datetime, timezone
+from .grounding import provenance
 
 
 class EvidenceLedger:
@@ -12,7 +13,7 @@ class EvidenceLedger:
         for source in sources:
             self.state['sources'].setdefault(source['id'], deepcopy(source))
 
-    def accept(self, proposed, available, task):
+    def accept(self, proposed, available, task, *, allowed_revisions=None, dispatch=None):
         accepted = []; rejected = []
         if not isinstance(proposed, list):
             proposed = []
@@ -32,13 +33,22 @@ class EvidenceLedger:
                 status = 'pending'
             limitation = str(item.get('limitation', ''))[:400]
             basis=item.get('basis','material')
+            origin=provenance(source,item)
+            if origin=='参考资料' and (scope=='contribution' or basis in ('project_assumption','course_assumption')):
+                rejected.append(dict(proposal=item,reason='参考资料不得证明个人贡献或掌握程度'))
+                continue
             if source.get('kind')=='self_report':
                 status='self_reported';basis='self_report'
+            elif origin in ('简历自述','材料自述') and status=='supported':
+                status='self_reported';basis='self_report'
+            elif origin=='分工待核实' and status=='supported':
+                status='pending'
+                limitation='原句未明确个人分工，暂不作为个人能力依据。'
             elif basis=='project_assumption' and source.get('category')=='project' and source.get('allow_assumptions',True):
-                status='assumed'
+                status='assumed' if status=='supported' else status
                 limitation='按用户约定，该项目作为核心成员经历；具体技术内容来自所引材料。'
             elif basis=='course_assumption' and source.get('category')=='course' and source.get('allow_assumptions',True):
-                status='assumed'
+                status='assumed' if status=='supported' else status
                 limitation='按用户约定，该课程大部分内容已掌握。'
             elif basis=='paper_authorship' and source.get('category')=='paper':
                 if source.get('authorship',{}).get('matches'):
@@ -49,23 +59,38 @@ class EvidenceLedger:
             elif basis not in ('material','self_report'):
                 rejected.append(dict(proposal=item,reason='资料类型与采用的约定不一致'))
                 continue
-            claim_id = 'C' + hashlib.sha256((ident+quote+fact+basis).encode()).hexdigest()[:18]
+            claim_id = 'C' + hashlib.sha256((ident+quote+fact+basis+status).encode()).hexdigest()[:18]
             existing = next((c for c in self.state['claims'] if c['id'] == claim_id), None)
+            if existing and existing['status'] in ('superseded','stale'):
+                claim_id += 'R'+str(len(self.state['claims']))
+                existing=None
             if existing:
                 accepted.append(deepcopy(existing))
                 continue
             claim = dict(id=claim_id, source=ident, quote=quote, fact=fact.strip()[:600],
                          dimension=str(item.get('dimension', '项目经历'))[:40], scope=scope,
-                         status=status, basis=basis, material_id=source.get('material_id'), limitation=limitation, task=task, revises=[])
+                         status=status, basis=basis, provenance=origin, material_id=source.get('material_id'),
+                         limitation=limitation, task=task, revises=[])
+            if source.get('start') and source['text'].count(quote)==1:
+                claim['line_start']=source['start']+source['text'].count('\n',0,source['text'].index(quote))
+                claim['line_end']=claim['line_start']+quote.count('\n')
             # Revisions require an explicit target. Old statements are preserved for auditing.
             targets = item.get('revises', [])
             if isinstance(targets, list):
                 for old in self.state['claims']:
+                    if allowed_revisions is not None and old['id'] not in allowed_revisions:
+                        continue
                     if (old['id'] in targets and old['status'] != 'superseded'
-                            and old['dimension'] == claim['dimension'] and status in ('supported', 'inferred', 'self_reported', 'assumed')):
+                            and old['dimension'] == claim['dimension'] and origin!='参考资料'
+                            and (status=='supported' or (status=='self_reported' and old['status'] in ('self_reported','pending','assumed')))
+                            and old['id']!=claim_id):
+                        before=old['status']
                         old.update(status='superseded', replaced_by=claim_id)
                         claim['revises'].append(old['id'])
-                        self.event('revision', dict(old=old['id'], new=claim_id, reason=limitation or '模型依据本轮材料修订'))
+                        self.event('revision', dict(old=old['id'], new=claim_id,previous_status=before,
+                            before=old['fact'],after=claim['fact'],source=ident,
+                            dispatch_id=(dispatch or {}).get('id'),trigger=(dispatch or {}).get('trigger'),
+                            reason=str(item.get('revision_reason') or limitation or task)[:240]))
             self.state['claims'].append(claim)
             accepted.append(deepcopy(claim))
         for item in rejected:

@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jnit.local/schemas/message.schema.json",
+  "title": "顾问单轮交付协议 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "agent": {
+      "enum": [
+        "personal",
+        "career",
+        "industry",
+        "learning"
+      ]
+    },
+    "role": {
+      "enum": [
+        "个人分析",
+        "职业匹配",
+        "行业分析",
+        "学习规划"
+      ]
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "intent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "done",
+        "partial",
+        "blocked"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "grade": {
+            "enum": [
+              "原文支持",
+              "自述",
+              "约定",
+              "估算",
+              "审查意见",
+              "待核实"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "quote": {"type": "string"}
+        },
+        "required": [
+          "id",
+          "topic",
+          "claim",
+          "grade",
+          "basis",
+          "refs",
+          "quote"
+        ]
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {"type": "string"},
+          "url": {"type": "string"},
+          "date": {"type": "string"}
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "date"
+        ]
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "review_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "role",
+          "question",
+          "impact",
+          "refs"
+        ]
+      }
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "version",
+    "agent",
+    "role",
+    "turn",
+    "task_id",
+    "intent",
+    "status",
+    "title",
+    "summary",
+    "findings",
+    "sources",
+    "limitations",
+    "changes",
+    "review_requests",
+    "data"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "agent": {
+            "const": "personal"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "role": {
+            "const": "个人分析"
+          },
+          "data": {
+            "$ref": "personal.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "agent": {
+            "const": "career"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "role": {
+            "const": "职业匹配"
+          },
+          "data": {
+            "$ref": "career.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "agent": {
+            "const": "industry"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "role": {
+            "const": "行业分析"
+          },
+          "data": {
+            "$ref": "industry.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "agent": {
+            "const": "learning"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "role": {
+            "const": "学习规划"
+          },
+          "data": {
+            "$ref": "learning.schema.json"
+          }
+        }
+      }
+    }
+  ]
+}

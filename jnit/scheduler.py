@@ -1,14 +1,30 @@
 """Run standalone roles or an evidence-referenced dynamic work queue."""
 from dataclasses import asdict
+from copy import deepcopy
+from . import live
+from time import perf_counter
 
 from .agents import ROLES,invoke
 from .coordinator import Coordinator
+from .model import ServiceUnavailable
+from .cancellation import check_stop
+from .deliverables import assemble, publish
+
+
+def metrics(calls,seconds):
+    return dict(seconds=round(seconds,3),
+                input=sum(c.get('usage',{}).get('prompt_tokens',0) for c in calls),
+                output=sum(c.get('usage',{}).get('completion_tokens',0) for c in calls),
+                max_input=max((c.get('usage',{}).get('prompt_tokens',0) for c in calls),default=0),
+                searches=sum(bool(c.get('tool')) for c in calls),
+                truncated=sum(c.get('finish_reason')=='length' for c in calls),
+                retries=sum(c.get('attempt',1)>1 for c in calls))
 
 
 def discussion_view(records):
     result=[]
     for record in records:
-        item={k:v for k,v in record.items() if k!='personal'}
+        item={k:v for k,v in record.items() if k not in ('personal','message','metrics','chat_text')}
         if record.get('personal'):
             item['personal']={'claims':record['personal'].get('claims',[]),'gaps':record['personal'].get('gaps',[])}
         result.append(item)
@@ -16,7 +32,7 @@ def discussion_view(records):
 
 
 def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=None,
-        on_turn=None,on_start=None,materials=None,personal=None,resources=None,names='',min_handoffs=10):
+        on_turn=None,on_start=None,on_recovery=None,materials=None,personal=None,resources=None,names='',min_handoffs=0,inbox=None,prior=None,policy=None,after_artifact=None,token_limit=None,checkpoint=None,prior_evidence=None,strategy=None,prior_tasks=None):
     if type(max_turns) is not int or max_turns<1:raise ValueError('轮数应为正整数')
     if type(min_handoffs) is not int or min_handoffs<0:raise ValueError('最低转交数不能小于零')
     current=role or first_role
@@ -29,38 +45,207 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
     # Materials are prepared only when personal analysis is actually dispatched.
     previous=list(context or [])
     coordinator=Coordinator(goal,min_handoffs) if not role else None
+    if policy and coordinator and (not prior or (policy=="quality" and prior_evidence)):
+        from .agenda import Agenda
+        coordinator=Agenda(goal,min_handoffs,policy)
+    cooperative=bool(not role and strategy in ("dynamic","fixed"))
+    if cooperative:
+        from .cooperation import Collaboration,restore_pending
+        coordinator=Collaboration(goal,strategy)
+        coordinator.router=model if strategy=="dynamic" else None
+        coordinator.dialogue_enabled=bool(getattr(model,"ask_bounded",None))
+    graph=getattr(coordinator,"graph",None)
+    channel=inbox if coordinator and hasattr(inbox,"take") else None
+    carried=deepcopy(prior or [])
+    offset=max((t.get("turn",0) for t in carried),default=0)
+    started=perf_counter()
+    result["attempts"]=[]
     active=None
     if coordinator:
-        coordinator.opening(current)
-        active=coordinator.choose(model)
-    for number in range(1,(1 if role else max_turns)+1):
+        from .learning import want_review
+        coordinator.rechecking=want_review(goal)
+        if checkpoint:
+            from .restore import restore
+            active=restore(coordinator,channel,model,checkpoint,result)
+        elif carried and channel:
+            live.seed(coordinator,carried)
+            if graph and prior_evidence:
+                from .capabilities import resume_board
+                resume_board(coordinator,carried,prior_evidence)
+                if cooperative:
+                    coordinator.group_no=max((t["artifact"].get("discussion_turn",t["turn"]) for t in carried),default=0)
+                    restore_pending(coordinator,channel,prior_tasks)
+            live.enqueue(coordinator,channel,channel.take())
+        else:coordinator.opening(current)
+        if not checkpoint:active=coordinator.choose(model)
+    while (role or active) and len(result['turns']) < (1 if role else max_turns):
+        check_stop()
+        if channel:
+            if cooperative and active.get("joint") and hasattr(channel,"wait_for_decision"):
+                from .goal_loop import current as last_pair
+                if not coordinator.scoped_only or channel.pace=="confirm":
+                    channel.wait_for_decision(last_pair(coordinator)[0])
+            changes=channel.take()
+            if changes:
+                live.enqueue(coordinator,channel,changes)
+                if cooperative and (active.get("joint") or any(e.get("target") for e in changes)) and active["status"]!="replaced":
+                    active["status"]="pending"
+                    coordinator.decisions[-1]["deferred"]=True
+                    active=coordinator.choose(model)
+                elif active.get("event") and active["status"]=="replaced":
+                    active=coordinator.choose(model)
+                elif not active.get("event") and (result["turns"] or any(e.get("target") for e in changes)):
+                    active["status"]="pending"
+                    coordinator.decisions[-1]["deferred"]=True
+                    active=coordinator.choose(model)
+        if cooperative and not active:break
+        number=offset+len(result['turns'])+1
         task=active['question'] if active else goal
         current=active['role'] if active else role
-        if on_start:on_start(current,task)
+        start=perf_counter()
+        if on_start:on_start((active or {}).get("executor",current),task)
         history={'用户目标':goal,'已有发言':discussion_view(previous+result['turns'])}
+        if graph and getattr(graph,"quality",False) and coordinator.scoped:
+            rows={a['id']:a for a in coordinator.artifacts}
+            for entry in history['已有发言']:
+                if entry.get("artifact",{}).get("id") in rows:
+                    entry["artifact"]=rows[entry["artifact"]["id"]]
+        if inbox:
+            inbox.before(current,task,history)
+            history["补充条件"],shared_count=inbox.context()
+            if coordinator and history["补充条件"]:
+                coordinator.context["用户确认的补充"]=history["补充条件"]
+        if graph:
+            active['graph']=True
+            # Hide superseded and quarantined judgments from the next actor.
+            for item in history["已有发言"]:
+                art=item.get("artifact",{})
+                if any(graph.nodes.get(f.get("id"),{}).get("held") or f.get("state")=="superseded" for f in art.get("findings",[])):
+                    item["answer"]="仅可使用下列仍有效的结构化判断"
         if coordinator:
             history['调度指令']=dict(active,user_goal=goal,planning_context=coordinator.context)
             history['协作状态']=coordinator.view()
+        call_start=len(getattr(model,'calls',[]))
+        def record_attempt(ok,body_end,body_stop):
+            calls=getattr(model,'calls',[])
+            m=dict(turn=number,role=current,executor=(active or {}).get("executor",current),intent=active['intent'] if active else "single",
+                   task_id=active['id'] if active else "single",ok=ok,start=call_start,end=len(calls),
+                   actor=metrics(calls[call_start:body_stop],body_end-start),
+                   dispatch=metrics(calls[body_stop:],perf_counter()-body_end))
+            result["attempts"].append(m)
+            return m
         try:
-            reply=invoke(model,current,task,history,personal=personal,dispatch=history.get('调度指令'))
+            if cooperative and active.get("op")=="exchange":
+                from .discourse import exchange
+                reply=exchange(model,active,history)
+                if active.get("event"):reply.artifact["event"]=active["event"]
+            elif cooperative and active.get("joint"):
+                from .council import decide
+                reply=decide(model,history,active)
+                if active.get("event"):reply.artifact["event"]=active["event"]
+            elif graph and active.get("issue"):
+                reply=graph.resolve(model,active)
+            elif active and active.get("event"):
+                reply=live.execute(model,active,history,personal)
+            else:
+                reply=invoke(model,current,task,history,personal=personal,dispatch=history.get('调度指令'))
+            if graph and getattr(graph,'quality',False) and (reply.personal or {}).get("trace",{}).get("generation_failed"):
+                raise RuntimeError("画像核查未完成，将重新尝试")
+            reviewed_live=bool(graph and getattr(graph,"quality",False) and getattr(model,"peer_policy",None)=="C")
+            if graph and not cooperative and (not reviewed_live or any(x["id"] not in graph.checked for x in graph.events)) and not active.get('issue') and (not active.get("event") or
+                 (getattr(graph,"quality",False) and active.get("op") in ("impact","reschedule","redesign"))):
+                graph.turn=number
+                review=graph.inspect(model,current,number)
+                if review:
+                    reply.artifact["peer_review"]=review
+                    for ident in review['raised']:
+                        i=next(i for i in graph.issues if i['id']==ident)
+                        reply.answer+="\n\n**质疑 "+i['target']+"** "+i["reason"]+"。"+i["impact"]
+            body_end,body_stop=perf_counter(),len(getattr(model,'calls',[]))
         except (ValueError,RuntimeError,KeyError,TypeError,IndexError) as error:
+            check_stop()
+            body_end,body_stop=perf_counter(),len(getattr(model,'calls',[]))
+            if coordinator:
+                fatal=isinstance(error,ServiceUnavailable)
+                event=coordinator.record_failure(active,error,retry=not fatal and
+                                                 isinstance(error,(RuntimeError,ValueError)))
+                event['call_range']=[call_start,len(getattr(model,'calls',[]))]
+                if on_recovery:on_recovery(dict(event))
+                if not fatal:
+                    active=coordinator.choose(model)
+                    record_attempt(False,body_end,body_stop)
+                    if active:
+                        continue
+                    coordinator.stop_reason='本轮可用工作已结束，仍有任务执行失败，保留已有结果'
+                    result.update(status='needs_revision',error=current+'未完成：'+str(error),failed_role=current)
+                    break
+                coordinator.stop_reason=str(error)
+            record_attempt(False,body_end,body_stop)
             result.update(status='error',error=str(error),failed_role=current)
-            if active:active['status']='failed'
             break
         record=dict(turn=number,role=current,input_task=task,**asdict(reply))
+        quality=bool(graph and getattr(graph,"quality",False))
+        if inbox:
+            if not quality:inbox.observe(current,reply.artifact,reply.answer)
+            record['shared_count']=shared_count
         result['turns'].append(record)
         if role:
             result['status']='single_completed'
+            record['metrics']=record_attempt(True,body_end,body_stop)
+            publish(record)
             if on_turn:on_turn(record)
             break
+        if len(result['turns'])>1:
+            previous_turn=result['turns'][-2]
+            intended=previous_turn.get('next_dispatch')
+            if intended and intended['id']!=active['id']:
+                previous_turn.update(initial_next_dispatch=intended, next_dispatch=dict(active),
+                                     next_role=current, task=task, reason=active['reason'])
         record['dispatch']=dict(active)
         record['proposed_next_role']=reply.next_role
+        if channel and isinstance(reply.artifact,dict) and reply.artifact.get("learning"):
+            newest=next((e for e in reversed(channel.receipts) if "time" in e.get("intents",[e["kind"]]) and e["actions"]),None)
+            if active.get("kind")=="time":newest={"id":active["event"]}
+            if newest:
+                for f in reply.artifact.get("findings",[]):
+                    if f.get("product")=="L03":
+                        f["evidence_refs"]=list(dict.fromkeys([newest["id"]]+f["evidence_refs"]))
         record['artifact']=coordinator.ingest(active,reply,number)
-        record['completed_handoffs']=max(0,number-1)
+        if cooperative:
+            record['discussion_turn']=record['artifact']['discussion_turn']
+            record['receipt_only']=record['artifact'].get('receipt_only',False)
+            record['speaker']=record['artifact'].get('speaker',current)
+        if reviewed_live:
+            from .live_review import after_ingest
+            after_ingest(coordinator,model,active,record["artifact"],number)
+            body_end,body_stop=perf_counter(),len(getattr(model,'calls',[]))
+        if graph:
+            if record["artifact"].get("approved_text"):
+                record["answer"]=record["artifact"]["approved_text"]
+            if quality and inbox:
+                inbox.anchor=number
+                inbox.observe(current,record["artifact"],record["answer"])
+
+            record["selection"]=deepcopy(coordinator.decisions[-1])
+            if after_artifact:after_artifact(coordinator,channel,record)
+            record["evidence_delta"]=dict(issues=[deepcopy(i) for i in graph.issues if number in (i.get("opened_at"),i.get("closed_at"))],open=[i['id'] for i in graph.pending()],raised=[i['id'] for i in graph.issues if i["opened_at"]==number],closed=[i['id'] for i in graph.issues if i.get('closed_at')==number],
+                claims=[dict(id=f["id"],leaves=graph.trace(f["id"]),state=f["state"]) for f in record["artifact"]["findings"]])
+        speakers=[v['role'] for v in result['turns'] if not v.get("receipt_only") and not v.get("artifact",{}).get("council")]
+        record['completed_handoffs']=sum(a!=b for a,b in zip(speakers,speakers[1:]))
         record['min_handoffs']=min_handoffs
-        handoffs=max(0,len(result['turns'])-1)
+        handoffs=record['completed_handoffs']
         following=None
-        if number==max_turns:
+        if channel:
+            live.enqueue(coordinator,channel,channel.take())
+        cost=metrics(getattr(model,"calls",[]),0)
+        if token_limit and cost["input"]+cost["output"]>=token_limit:
+            result["status"]="turn_limit"
+            coordinator.stop_reason="达到累计用量停止线，保留未完成任务"
+        elif len(result["turns"])==max_turns:
+            if channel:
+                with channel.lock:
+                    channel.sealed=True
+                    live.enqueue(coordinator,channel,channel.take())
             if not coordinator.completion_gaps(handoffs):
                 result['status']='completed';coordinator.stop_reason='必要工作与转交目标均已完成'
             else:
@@ -68,20 +253,57 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         else:
             following=coordinator.choose(model)
             if following is None:
-                finish=coordinator.replenish(model,handoffs)
+                if any(t['status']=='failed' for t in coordinator.tasks.values()):
+                    result['status']='needs_revision'
+                    coordinator.stop_reason='其他可执行任务已处理，仍有失败任务需要修订'
+                else:
+                    finish=coordinator.replenish(model,handoffs)
+                    following=coordinator.choose(model)
+                    if following is None:
+                        if finish and not coordinator.completion_gaps(handoffs):result['status']='completed'
+                        else:result['status']='insufficient_work' if handoffs<min_handoffs else 'needs_revision'
+        if channel and not following and result["status"]!="turn_limit" and len(result["turns"])<max_turns:
+            late=channel.take(seal=True)
+            if late:
+                live.enqueue(coordinator,channel,late)
                 following=coordinator.choose(model)
-                if following is None:
-                    if finish and not coordinator.completion_gaps(handoffs):result['status']='completed'
-                    else:result['status']='insufficient_work' if handoffs<min_handoffs else 'needs_revision'
+                result["status"]="running"
         record['next_role']=following['role'] if following else ''
         record['task']=following['question'] if following else ''
         record['reason']=following['reason'] if following else ''
         record['next_dispatch']=dict(following) if following else None
+        record['metrics']=record_attempt(True,body_end,body_stop)
+        publish(record)
+        if channel and active.get("event"):live.receipt(coordinator,channel,active,record)
         if on_turn:on_turn(record)
         if not following:break
         active=following
     if coordinator:
-        result['coordination']=coordinator.export(max(0,len(result['turns'])-1))
+        if result['turns'] and result['turns'][-1].get('next_dispatch'):
+            last=result['turns'][-1]
+            last.update(initial_next_dispatch=last['next_dispatch'],next_dispatch=None,
+                        next_role='',task='',reason='')
+        result['coordination']=coordinator.export(result['turns'][-1]['completed_handoffs'] if result['turns'] else 0)
+        result['recoveries']=result['coordination']['failures']
     result['personal']=personal.save()
     result['calls']=list(getattr(model,'calls',[]))
+    if channel:
+        with channel.lock:
+            channel.sealed=True
+            for row in channel.receipts:
+                if row['status'] in ('已收到','复核中','已排入复核'):row['status']='未完成'
+            result.update(channel.view())
+    result["report"]=assemble(dict(result,turns=carried+result["turns"]))
+    if graph and getattr(graph,'quality',False):
+        from .goal_loop import annotate
+        annotate(result)
+        if cooperative:
+            from .cooperation import summarize
+            summarize(result)
+        from .revisions import audit
+        audit(result)
+    if channel:
+        from .report_versions import project
+        project(result)
+    result['metrics']=metrics(result['calls'],perf_counter()-started)
     return result

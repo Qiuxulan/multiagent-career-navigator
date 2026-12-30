@@ -4,15 +4,17 @@ import json
 import os
 import re
 import sqlite3
+import stat as filemode
 from collections import Counter, defaultdict, deque
 from itertools import islice
 from contextlib import contextmanager
 from pathlib import Path
-from ..cancellation import check_stop
+from ..cancellation import check_stop, RunStopped
 from .limits import Limits
+from .structure import csv_summary
 
 SKIP = {'.git', '.venv', 'venv', 'node_modules', '__pycache__', 'dist', 'build',
-        '.idea', '.vscode', '.cache', '.pytest_cache', 'site-packages', 'runs'}
+        '.idea', '.vscode', '.cache', '.pytest_cache', 'site-packages', 'runs', 'vendor', 'target', 'coverage', 'out'}
 TEXT = {'.html', '.htm', '.md', '.mdx', '.txt', '.rst', '.py', '.js', '.ts', '.tsx', '.jsx', '.java',
         '.csv', '.c', '.cpp', '.h', '.go', '.rs', '.sql', '.yaml', '.yml', '.toml', '.json', '.ipynb'}
 
@@ -36,7 +38,11 @@ def parse_file(path, raw, limits=None):
         reader = PdfReader(io.BytesIO(raw))
         if len(reader.pages) > limits.pdf_pages:
             raise ValueError(f'PDF 超过 {limits.pdf_pages} 页')
-        return [(n + 1, page.extract_text() or '') for n, page in enumerate(reader.pages)]
+        pages = []
+        for n, page in enumerate(reader.pages, 1):
+            check_stop()
+            pages.append((n, page.extract_text() or ''))
+        return pages
     if path.suffix.lower() == '.docx':
         import io, zipfile
         from xml.etree import ElementTree as ET
@@ -103,6 +109,11 @@ def chunks(text, limits=None):
         start = max(start+1, end-5) if end-start >= 15 else end
 
 
+def reference_only(path):
+    """An explicit folder label is stronger than a heuristic like '个人贡献' in a filename."""
+    return any(marker in path for marker in ('仅供参考', '仅作参考', '只作参考', '只供参考', '非本人作品'))
+
+
 def representative_files(files, limit):
     """Give each source and each directory a turn before taking more examples."""
     sources = defaultdict(lambda: defaultdict(list))
@@ -113,9 +124,13 @@ def representative_files(files, limit):
 
     def priority(f):
         name = Path(f['path']).name.lower()
-        if re.search(r'简历|resume|^cv[._ -]', name):
+        if f.get('reference_only') or reference_only(f['path']):
+            return 4
+        if re.search(r'简历|个人说明|resume|^cv[._ -]', name):
             return 0
         if name.startswith('readme') or re.search(r'报告|report', name):
+            return 1
+        if re.search(r'分工|贡献|成果|总结|实验|论文|paper|author|contribut', name):
             return 1
         return 2 if name.endswith(('.pdf', '.docx', '.md', '.ipynb')) else 3
 
@@ -129,7 +144,7 @@ def representative_files(files, limit):
                 active.append(group)
 
     def sample(dirs):
-        ordered = sorted(dirs, key=lambda d: (len(Path(d).parts), min(map(priority, dirs[d])), d))
+        ordered = sorted(dirs, key=lambda d: (min(map(priority, dirs[d])), len(Path(d).parts), d))
         return rounds(sorted(dirs[d], key=priority) for d in ordered)
 
     return list(islice(rounds(sample(d) for d in sources.values()), limit))
@@ -138,7 +153,7 @@ def representative_files(files, limit):
 class MaterialIndex:
     def __init__(self, root, cache_dir=None):
         self.limits = Limits.load()
-        self.signature = f"v3:{self.limits.chunk_lines}:{self.limits.chunk_chars}:{self.limits.long_line_chars}:{self.limits.pdf_pages}:{self.limits.docx_mb}"
+        self.signature = f"v4:{self.limits.chunk_lines}:{self.limits.chunk_chars}:{self.limits.long_line_chars}:{self.limits.pdf_pages}:{self.limits.docx_mb}"
         selected = Path(root).expanduser().resolve()
         if not selected.exists() or not (selected.is_dir() or selected.is_file()):
             raise ValueError('个人材料不存在')
@@ -156,7 +171,11 @@ class MaterialIndex:
                 CREATE INDEX IF NOT EXISTS by_file ON passages(path,page,start);
                 CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED, context, body);''')
             db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS csv_metrics(path TEXT PRIMARY KEY, digest TEXT, summary TEXT)')
+            if 'stamp' not in {r[1] for r in db.execute('PRAGMA table_info(files)')}:
+                db.execute('ALTER TABLE files ADD COLUMN stamp TEXT')
         self.stats = {}
+        self.catalog = {}
 
     @contextmanager
     def connect(self):
@@ -167,111 +186,199 @@ class MaterialIndex:
         finally:
             db.close()
 
-    def refresh(self):
-        stats = dict(discovered=0, parsed=0, reused=0, removed=0, excluded=0, errors=[], limited=False)
-        seen = set()
-        total_bytes = 0
+    @staticmethod
+    def _stamp(stat):
+        return f'{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}'
+
+    def _inventory(self, stats):
+        """Reuse directory entry metadata and propagate the nearest project marker."""
+        if self.only_file:
+            yield '', '.', [self.selected]
+            return
+        stack = [(self.root, '', '.')]
+        markers = {'.git', 'readme.md', 'pyproject.toml', 'package.json'}
+        while stack:
+            check_stop()
+            directory, prefix, project = stack.pop()
+            try:
+                with os.scandir(directory) as scan:
+                    entries = sorted(scan, key=lambda e: e.name)
+            except OSError as error:
+                stats['errors'].append(dict(path=prefix or '.', error=str(error)[:150]))
+                continue
+            if prefix and any(e.name.lower() in markers for e in entries):
+                project = prefix
+            files, children = [], []
+            for e in entries:
+                try:
+                    if e.is_symlink() or getattr(e, 'is_junction', lambda: False)():
+                        stats['excluded'] += 1
+                    elif e.is_dir(follow_symlinks=False):
+                        if not e.name.startswith('.') and e.name.lower() not in SKIP:
+                            rel = prefix + '/' + e.name if prefix else e.name
+                            children.append((e.path, rel, project if prefix else e.name))
+                    else:
+                        files.append(e)
+                except OSError as error:
+                    stats['errors'].append(dict(path=e.name, error=str(error)[:150]))
+            stack.extend(reversed(children))
+            yield prefix, project, files
+
+    def refresh(self, max_files=None):
+        """Inventory only. Cached passages stay searchable only for current files."""
+        stats = dict(discovered=0, parsed=0, reused=0, removed=0, excluded=0, errors=[],
+                     limited=False, read_bytes=0)
+        limit = self.limits.max_files if max_files is None else max_files
+        self.catalog = {}
         with self.connect() as db:
             saved = db.execute("SELECT value FROM settings WHERE key='parser'").fetchone()
-            reparse = not saved or saved[0] != self.signature
-            for folder, dirs, names in os.walk(self.root, followlinks=False):
-                check_stop()
-                if self.only_file:
-                    dirs[:] = []
-                    names = [self.only_file]
-                dirs[:] = sorted(d for d in dirs if d not in SKIP and not d.startswith('.')
-                                 and not (Path(folder)/d).is_symlink())
-                for name in sorted(names):
+            if not saved or saved[0] != self.signature:
+                # Legacy caches have no file stamps and no matching FTS rowids.
+                for table in ('search', 'passages', 'files', 'csv_metrics'):
+                    db.execute('DELETE FROM ' + table)
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('parser',?)", (self.signature,))
+            cached = {r[0]: r[1:] for r in db.execute('SELECT path,stamp,digest,excerpt FROM files')}
+            metrics = {p:json.loads(s) for p,s in db.execute(
+                'SELECT m.path,m.summary FROM csv_metrics m JOIN files f ON f.path=m.path AND f.digest=m.digest')}
+            for folder, project, entries in self._inventory(stats):
+                for entry in entries:
                     check_stop()
-                    p = Path(folder)/name
-                    if p.is_symlink() or name.startswith(('.', '~$')) or re.search(r'(?i)(secret|credential|token|password|对话|chat_history)', name):
+                    name = entry.name
+                    suffix = os.path.splitext(name)[1].lower()
+                    if (suffix not in TEXT | {'.pdf', '.docx'} or name.startswith(('.', '~$'))
+                            or re.search(r'(?i)(secret|credential|token|password|对话|chat_history)', name)):
                         stats['excluded'] += 1
                         continue
-                    if p.suffix.lower() not in TEXT | {'.pdf', '.docx'}:
-                        stats['excluded'] += 1
-                        continue
-                    rel = p.relative_to(self.root).as_posix()
-                    stats['discovered'] += 1
-                    if stats['discovered'] > self.limits.max_files or total_bytes >= self.limits.total_mb * 1_000_000:
+                    if len(self.catalog) >= limit:
                         stats['limited'] = True
                         break
-                    seen.add(rel)
+                    rel = folder + '/' + name if folder else name
                     try:
-                        size = p.stat().st_size
-                        if size > self.limits.file_mb * 1_000_000:
-                            raise ValueError(f'单文件超过 {self.limits.file_mb}MB，未索引')
-                        raw = p.read_bytes()
-                        total_bytes += len(raw)
-                        digest = hashlib.sha256(raw).hexdigest()
-                        old = db.execute('SELECT digest FROM files WHERE path=?', (rel,)).fetchone()
-                        if old and old[0] == digest and not reparse:
-                            stats['reused'] += 1
+                        stat = entry.stat(follow_symlinks=False)
+                        if not filemode.S_ISREG(stat.st_mode):
+                            stats['excluded'] += 1
                             continue
-                        pages = parse_file(p, raw, self.limits)
-                        self._remove(db, rel)
-                        project = self._project(p)
-                        excerpt = '\n'.join(t[:700] for _, t in pages[:1])[:700]
-                        db.execute('INSERT INTO files VALUES (?,?,?,?,?,?)', (rel, digest, size, project, p.suffix, excerpt))
-                        for page, text in pages:
-                            for start, end, section, body, truncated in chunks(text, self.limits):
-                                ident = 'E' + hashlib.sha256(f'{rel}:{digest}:{page}:{start}:{self.signature}'.encode()).hexdigest()[:18]
-                                db.execute('INSERT INTO passages VALUES (?,?,?,?,?,?,?,?,?)',
-                                           (ident, rel, digest, page, start, end, section, body, truncated))
-                                contextual = ' '.join(tokens(f'{project} {rel} {section}'))
-                                db.execute('INSERT INTO search VALUES (?,?,?)', (ident, contextual, ' '.join(tokens(body))))
-                        stats['parsed'] += 1
-                    except Exception as error:
-                        self._remove(db, rel)
-                        stats['errors'].append(dict(path=rel, error=type(error).__name__, message=str(error)[:150]))
+                        if stat.st_size > self.limits.file_mb * 1_000_000:
+                            raise ValueError('单文件超过读取预算')
+                    except (OSError, ValueError) as error:
+                        stats['errors'].append(dict(path=rel, error=str(error)[:150]))
+                        continue
+                    stamp = self._stamp(stat)
+                    old = cached.get(rel)
+                    valid = old and old[0] == stamp and (suffix!='.csv' or rel in metrics)
+                    if valid:
+                        stats['reused'] += 1
+                    self.catalog[rel] = dict(path=rel, stamp=stamp, size=stat.st_size,
+                                             type=suffix, project=project,
+                                             revision=old[1] if valid else None,
+                                             excerpt=old[2] if valid else '')
+                    if valid and suffix=='.csv':
+                        self.catalog[rel]['csv_stats']=metrics[rel]
                 if stats['limited']:
                     break
-            if not stats['limited']:
-                for rel, in db.execute('SELECT path FROM files').fetchall():
-                    if rel not in seen:
-                        self._remove(db, rel)
-                        stats['removed'] += 1
-            if not stats['limited']:
-                db.execute("INSERT OR REPLACE INTO settings VALUES ('parser',?)", (self.signature,))
-            stats['read_bytes'] = total_bytes
-            stats['limits'] = self.limits.__dict__
-            stats['indexed'] = db.execute('SELECT count(*) FROM files').fetchone()[0]
-            stats['chunks'] = db.execute('SELECT count(*) FROM passages').fetchone()[0]
+            for rel in cached:
+                if not self.catalog.get(rel, {}).get('revision'):
+                    self._remove(db, rel)
+                    stats['removed'] += 1
+            stats.update(discovered=len(self.catalog), indexed=stats['reused'],
+                         chunks=db.execute('SELECT count(*) FROM passages').fetchone()[0])
         self.stats = stats
         return stats
 
+    def read(self, paths):
+        """Parse just the selected files. A failed or cancelled parse cannot leave partial FTS rows."""
+        with self.connect() as db:
+            for rel in paths:
+                check_stop()
+                f = self.catalog[rel]
+                if f['revision'] or f.get('failed'):
+                    continue
+                path = self.root / rel
+                db.execute('SAVEPOINT one_file')
+                try:
+                    if (path.is_symlink() or path.resolve() != path or
+                            self._stamp(path.stat()) != f['stamp']):
+                        raise ValueError('材料在扫描后发生变化，请重新分析')
+                    raw = path.read_bytes()
+                    self.stats['read_bytes'] += len(raw)
+                    if self._stamp(path.stat()) != f['stamp']:
+                        raise ValueError('材料在读取时发生变化，请重新分析')
+                    digest = hashlib.sha256(raw).hexdigest()
+                    pages = parse_file(path, raw, self.limits)
+                    if f['type']=='.csv':
+                        summary=csv_summary(pages[0][1])
+                        db.execute('INSERT OR REPLACE INTO csv_metrics VALUES (?,?,?)',
+                                   (rel,digest,json.dumps(summary,ensure_ascii=False)))
+                        f['csv_stats']=summary
+                    excerpt = next((t[:350] for _, t in pages if t.strip()), '')
+                    count = 0
+                    for page, text in pages:
+                        check_stop()
+                        for start, end, section, body, truncated in chunks(text, self.limits):
+                            check_stop()
+                            ident = 'E' + hashlib.sha256(f'{rel}:{digest}:{page}:{start}:{self.signature}'.encode()).hexdigest()[:18]
+                            cur = db.execute('INSERT INTO passages VALUES (?,?,?,?,?,?,?,?,?)',
+                                             (ident, rel, digest, page, start, end, section, body, truncated))
+                            context = ' '.join(tokens(f"{f['project']} {rel} {section}"))
+                            db.execute('INSERT INTO search(rowid,id,context,body) VALUES (?,?,?,?)',
+                                       (cur.lastrowid, ident, context, ' '.join(tokens(body))))
+                            count += 1
+                    if not count:
+                        raise ValueError('无可提取文字，请检查空文件或扫描件')
+                    db.execute('INSERT INTO files(path,digest,size,project,type,excerpt,stamp) VALUES (?,?,?,?,?,?,?)',
+                               (rel, digest, len(raw), f['project'], f['type'], excerpt, f['stamp']))
+                    db.execute('RELEASE one_file')
+                except RunStopped:
+                    db.execute('ROLLBACK TO one_file')
+                    db.execute('RELEASE one_file')
+                    raise
+                except Exception as error:
+                    db.execute('ROLLBACK TO one_file')
+                    db.execute('RELEASE one_file')
+                    f['failed'] = True
+                    self.stats['errors'].append(dict(path=rel, error=type(error).__name__, message=str(error)[:150]))
+                    continue
+                f.update(revision=digest, excerpt=excerpt)
+                self.stats['parsed'] += 1
+                self.stats['indexed'] += 1
+                self.stats['chunks'] += count
+
     @staticmethod
     def _remove(db, rel):
-        db.execute('DELETE FROM search WHERE id IN (SELECT id FROM passages WHERE path=?)', (rel,))
+        db.execute('DELETE FROM csv_metrics WHERE path=?',(rel,))
+        db.execute('DELETE FROM search WHERE rowid IN (SELECT rowid FROM passages WHERE path=?)', (rel,))
         db.execute('DELETE FROM passages WHERE path=?', (rel,))
         db.execute('DELETE FROM files WHERE path=?', (rel,))
 
-    def _project(self, path):
-        parent = path.parent
-        while parent != self.root:
-            if any((parent/marker).exists() for marker in ('.git', 'README.md', 'pyproject.toml', 'package.json')):
-                return parent.relative_to(self.root).as_posix()
-            parent = parent.parent
-        return path.relative_to(self.root).parts[0] if path.parent != self.root else '.'
-
     def overview(self):
-        with self.connect() as db:
-            records = [dict(zip(('path','revision','size','project','type','excerpt'), row))
-                       for row in db.execute('SELECT * FROM files ORDER BY path')]
-        return dict(root=str(self.selected), stats=self.stats, files=records)
+        return dict(root=str(self.selected), stats=self.stats, files=list(self.catalog.values()))
 
     @staticmethod
     def _row(row):
         return dict(kind='local_file', **dict(zip(('id','path','revision','page','start','end','section','text','truncated'), row)))
 
-    def search(self, query, limit=None, expand=True):
+    def search(self, query, limit=None, expand=True, *, paths=None):
         limit = limit or self.limits.search_hits
         terms = list(dict.fromkeys(tokens(query)))[:100]
         if not terms:
             return []
         match = ' OR '.join('"'+t+'"' for t in terms)
+        condition, params = '', [match]
+        if paths is not None:
+            # Match the requested file before ranking. A shared extension like .py is not evidence.
+            active = sorted(p for p in paths if self.catalog[p]['revision'])
+            if not active:
+                return []
+            if len(active) <= 100:
+                condition = 'AND p.path IN (' + ','.join('?' for _ in active) + ') '
+                params.extend(active)
+            else:
+                condition = 'AND p.path IN (SELECT value FROM json_each(?)) '
+                params.append(json.dumps(active, ensure_ascii=False))
         with self.connect() as db:
             ranked = db.execute('SELECT p.* FROM search s JOIN passages p ON p.id=s.id '
-                                'WHERE search MATCH ? ORDER BY bm25(search,0,3,1) LIMIT ?', (match, limit*8)).fetchall()
+                                'WHERE search MATCH ? ' + condition + 'ORDER BY bm25(search,0,3,1) LIMIT ?',
+                                [*params, limit*8]).fetchall()
         chosen = []; by_file = Counter(); seen_text = set()
         for row in ranked:
             item = self._row(row)
@@ -283,6 +390,37 @@ class MaterialIndex:
                 break
         return chosen
 
+    def candidate_passages(self, paths, max_per_file=96):
+        # Caller gives catalogue paths, never arbitrary filesystem names.
+        with self.connect() as db:
+            for path in paths:
+                check_stop()
+                if not self.catalog.get(path, {}).get('revision'):
+                    continue
+                for raw in db.execute('SELECT * FROM passages WHERE path=? ORDER BY page,start LIMIT ?',
+                                      (path,max_per_file)):
+                    yield self._row(raw)
+
+    def local_spans(self, rel):
+        """Only reconstruct contiguous indexed lines of a selected file. Never join across pages."""
+        with self.connect() as db:
+            rows = db.execute('SELECT * FROM passages WHERE path=? ORDER BY page,start LIMIT 96',(rel,))
+            current=None
+            for raw in rows:
+                check_stop()
+                row=self._row(raw)
+                if (current and row['page']==current['page'] and not current['truncated']
+                        and current['end']+1>=row['start'] and len(current['text'])+len(row['text'])<=64000):
+                    overlap=current['end']+1-row['start']
+                    current['text']+='\n'+'\n'.join(row['text'].split('\n')[overlap:])
+                    current.update(end=row['end'],truncated=row['truncated'])
+                else:
+                    if current:
+                        yield current
+                    current=row
+            if current:
+                yield current
+
     def panorama(self, limit=None):
         limit = limit or self.limits.overview_hits
         with self.connect() as db:
@@ -292,7 +430,7 @@ class MaterialIndex:
             projects = Counter()
             for file in representative_files(files, len(files)):
                 path, project = file['path'], file['project']
-                if projects[project] >= self.limits.per_file:
+                if projects[project] >= max(3, self.limits.per_file) and project != '.':
                     continue
                 row = db.execute('SELECT * FROM passages WHERE path=? ORDER BY page,start LIMIT 1', (path,)).fetchone()
                 if row:

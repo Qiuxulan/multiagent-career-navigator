@@ -1,52 +1,440 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#214f42"><title>JNIT · 生涯讨论室</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fffdfe">
+  <title>JNIT · 生涯讨论室</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" id="delivery-css" href="/assets/deliveries.css">
+  <script type="module" src="/assets/app.js"></script>
+  <link rel="stylesheet" href="/assets/reading.css">
+</head>
 <body>
-<aside class="sidebar">
-<a class="brand" href="/" aria-label="JNIT 首页"><span class="brand-mark">j<span>↗</span></span><div>JNIT<small>CAREER NAVIGATOR</small></div></a>
-<button class="new-button" id="new">＋ <span>开启新讨论</span><span>↗</span></button>
-<div class="section-label">讨论方式 <span>01</span></div>
-<nav class="role-list" aria-label="讨论角色">
-<button data-role="" class="role selected"><span class="role-symbol">✳</span><span>共同讨论<small>让不同视角相互启发</small></span><i></i></button>
-<button data-role="个人分析" class="role"><span class="role-symbol">◉</span><span>个人分析<small>梳理经历与能力</small></span><i></i></button>
-<button data-role="职业匹配" class="role"><span class="role-symbol">↗</span><span>职业匹配<small>比较方向与适配</small></span><i></i></button>
-<button data-role="行业分析" class="role"><span class="role-symbol">◈</span><span>行业分析<small>理解变化与机会</small></span><i></i></button>
-<button data-role="学习规划" class="role"><span class="role-symbol">▤</span><span>学习规划<small>安排长期成长路径</small></span><i></i></button>
-</nav>
-<div class="section-label history-label">最近讨论 <span id="history-count">00</span></div><div id="history" class="history"><p class="muted">你的下一步，从这里开始。</p></div>
-<div class="sidebar-bottom"><span class="status-dot" id="connection-dot"></span><span id="connection">正在连接服务</span><span class="local">本地运行</span></div>
-</aside>
-<main>
-<header class="topbar"><div><span class="breadcrumb">工作台</span><span class="slash">/</span><strong>生涯讨论室</strong></div><div class="header-actions"><span class="version">JNIT / 01</span><button class="text-button" id="export" disabled>导出记录 ↗</button></div></header>
-<div class="workspace">
-<section class="conversation">
-<div id="welcome" class="welcome">
-<div class="eyebrow"><span class="tiny-line"></span> A SPACE FOR YOUR NEXT CHAPTER</div>
-<h1>下一步，<br>向你想去的地方<span class="hero-star">✳</span></h1>
-<p class="intro">把一段经历、一个目标，或尚未确定的选择放在这里。<br>和四位顾问一起，慢慢理清未来的方向。</p>
-<div class="hero-line"><span>从真实的问题开始</span><span>01 — 03</span></div>
-<div class="examples">
-<button class="example" data-question="我是大三学生，做过 Python 和 Redis 课程项目，正在比较后端工程与数据工程。未来 24 周，每周投入 8 小时，应该如何选择方向和安排学习？"><span class="example-num">01 / 方向选择</span><strong>后端，还是数据工程？</strong><p>从已有项目出发，比较未来半年的成长方向。</p><span class="example-arrow">↗</span></button>
-<button class="example" data-question="请帮我梳理个人经历。我有深度学习基础，参与过一个具身智能科研项目。为了判断适合的发展方向，我应该如何描述项目中的职责、成果与能力？"><span class="example-num">02 / 认识自己</span><strong>把经历梳理清楚</strong><p>回看做过的事情，找出值得继续发展的能力。</p><span class="example-arrow">↗</span></button>
-<button class="example" data-question="我希望未来六个月向 AI 应用开发方向发展，每周可以投入 8 小时，已经掌握 Python。请给出分阶段的学习、项目实践与复盘建议。"><span class="example-num">03 / 阶段规划</span><strong>让目标落到每一阶段</strong><p>为学习、项目和复盘留出可持续的空间。</p><span class="example-arrow">↗</span></button>
-</div>
-</div>
-<div id="messages" class="messages" aria-live="polite"></div>
-<div id="thinking" class="thinking" hidden><span class="pulse"></span><div><strong id="thinking-role">个人分析正在思考</strong><small id="thinking-task"></small></div></div>
-<div id="error" class="error" role="alert" hidden></div>
-<div class="composer-wrap"><details class="material-picker" open><summary>添加个人资料 <span id="material-count">0</span></summary><div class="materials-setting"><div class="material-toolbar"><button id="pick-materials" type="button">添加文件夹</button><button id="pick-files" type="button">添加文件</button></div><div class="material-path-row"><input id="materials" type="text" autocomplete="off" placeholder="粘贴文件路径、GitHub 仓库、课程、个人网站或论文网址"><button id="add-material" type="button">添加</button></div><div id="material-list" class="material-list" role="list" aria-label="已添加的资料"></div><input id="person-name" type="text" autocomplete="off" placeholder="姓名或英文署名（选填，多个别名用分号分隔）"><span id="picker-status" role="status"></span><p class="budget-note">不用分类，直接添加即可。也可以在消息中写出路径或网址，并说明用途。添加只登记位置，不读取正文或访问网址。检查清单后，点击“开始分析”才读取并调用模型。</p></div></details><form id="composer"><label class="sr-only" for="question">输入你的问题</label><textarea id="question" rows="2" maxlength="6000" placeholder="说说你的经历，以及正在考虑的下一步……"></textarea><div class="composer-bottom"><span id="mode-label">✳ 共同讨论</span><div><span class="keyboard-hint">Enter 换行 · 点击开始分析才读取</span><button type="submit" id="send" aria-label="开始分析">开始分析 ↗</button><button type="button" id="stop" hidden>■ 停止分析</button></div></div></form><p class="composer-note">个人分析支持本地材料检索。其他角色可按需联网检索。关键建议请结合原始依据核实。</p></div>
-</section>
-<aside class="context-panel">
-<div class="panel-heading"><span>本次讨论</span><span class="panel-icon">↗</span></div>
-<div class="context-status"><span class="small-dot"></span><span id="run-status">等待一个好问题</span></div>
-<h2>让不同视角，<br>接着往下想。</h2><p class="context-copy">角色根据当前问题接力，也可以回到先前的判断，继续核查与调整。</p>
-<div class="divider"></div>
-<div class="small-label">正在关注</div><p id="current-task" class="current-task">你的背景、目标与选择条件。</p>
-<div class="small-label turn-label">协作过程 <span id="turn-count">0 轮</span></div><ol id="timeline" class="timeline"><li class="timeline-empty">开始后，在这里查看角色之间的任务转交。</li></ol>
-<div class="budget"><label for="max-turns">讨论轮数上限</label><select id="max-turns"><option value="16">16 轮</option><option value="20" selected>20 轮</option><option value="30">30 轮</option></select></div><p class="budget-note">群聊目标至少十次实际转交。次数不足或核查未完成会明确标记，达到上限保留当前结果。</p>
-<div class="stats" id="stats" hidden><span><b id="call-count">0</b>模型调用</span><span><b id="token-count">—</b>Token</span></div>
-<div class="context-footer"><span class="footer-symbol">✳</span><p>方向可以调整，<br>每一步都算数。</p></div>
-</aside>
-</div>
-</main>
-</body></html>
+  <div class="app-ribbon" aria-hidden="true"></div>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+  <div class="context-backdrop" id="context-backdrop" aria-hidden="true"></div>
+  <div class="workbench-backdrop" id="workbench-backdrop" aria-hidden="true"></div>
+
+  <!-- Left Sidebar -->
+  <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <div class="brand-row">
+      <a class="brand" href="/" aria-label="JNIT 首页">
+        <span class="brand-badge" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">JNIT</span>
+          <span class="brand-sub">多顾问生涯工作台</span>
+        </span>
+      </a>
+      <button type="button" class="icon-btn mobile-only" id="sidebar-close" aria-label="收起侧栏">✕</button>
+    </div>
+
+    <button type="button" class="new-button" id="new">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span>开启新讨论</span>
+    </button>
+
+    <div class="section-label">
+      <span>讨论方式</span>
+    </div>
+
+    <nav class="role-list" aria-label="讨论角色">
+      <button type="button" data-role="" class="role selected" aria-pressed="true">
+        <span class="role-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="5" r="2.2"/>
+            <circle cx="5" cy="17" r="2.2"/>
+            <circle cx="19" cy="17" r="2.2"/>
+            <path d="M10.6 6.8 6.4 15.1M13.4 6.8l4.2 8.3M7.2 17h9.6"/>
+          </svg>
+        </span>
+        <span class="role-copy">
+          <span class="role-name">共同讨论</span>
+          <span class="role-desc">四位顾问协作接力与交叉核查</span>
+        </span>
+      </button>
+
+      <div class="solo-divider">独立任务</div>
+
+      <button type="button" data-role="个人分析" class="role" aria-pressed="false">
+        <span class="role-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="8" r="3.5"/>
+            <path d="M3.5 19a6.5 6.5 0 0 1 11-4.6"/>
+            <circle cx="17.5" cy="16.5" r="2.8"/>
+            <path d="m19.6 18.6 1.9 1.9"/>
+          </svg>
+        </span>
+        <span class="role-copy">
+          <span class="role-name">个人分析</span>
+          <span class="role-desc">梳理经历、能力与本地证据</span>
+        </span>
+      </button>
+
+      <button type="button" data-role="职业匹配" class="role" aria-pressed="false">
+        <span class="role-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.5"/>
+            <circle cx="12" cy="12" r="4"/>
+            <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="role-copy">
+          <span class="role-name">职业匹配</span>
+          <span class="role-desc">核验岗位门槛与能力差距</span>
+        </span>
+      </button>
+
+      <button type="button" data-role="行业分析" class="role" aria-pressed="false">
+        <span class="role-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19h16"/>
+            <path d="M6 15 10.5 10.5 14 13.5 19.5 7.5"/>
+            <path d="M15.5 7.5h4v4"/>
+          </svg>
+        </span>
+        <span class="role-copy">
+          <span class="role-name">行业分析</span>
+          <span class="role-desc">追踪真实场景、需求与风险</span>
+        </span>
+      </button>
+
+      <button type="button" data-role="学习规划" class="role" aria-pressed="false">
+        <span class="role-icon" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="5" width="16" height="15" rx="2.5"/>
+            <path d="M8 3v4M16 3v4M4 10h16"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </span>
+        <span class="role-copy">
+          <span class="role-name">学习规划</span>
+          <span class="role-desc">核算工时预算、周排期与验收</span>
+        </span>
+      </button>
+    </nav>
+
+    <div class="section-label history-label">
+      <span>最近讨论</span>
+      <span class="section-count" id="history-count">00</span>
+    </div>
+    <div id="history" class="history" aria-label="最近讨论历史">
+      <p class="muted-empty">你的下一步，从这里开始。</p>
+    </div>
+
+    <div class="sidebar-bottom">
+      <span class="status-dot" id="connection-dot" aria-hidden="true"></span>
+      <span id="connection">正在连接服务</span>
+      <span class="local-tag">本地运行</span>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <main class="app-main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-only" id="sidebar-toggle" aria-label="打开导航侧栏">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+        </button>
+        <div class="topbar-title-wrap">
+          <strong class="topbar-title" id="topbar-title">生涯讨论室</strong>
+          <span class="status-pill" id="topbar-status" data-status="idle">待开始</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="top-btn" id="site-open">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>
+          </svg>
+          <span id="site-open-label">检索网站</span>
+        </button>
+
+        <button type="button" class="top-btn" id="dev-mode" aria-pressed="false">答辩模式</button>
+
+        <button type="button" class="top-btn" id="export" title="仅用于本机排查，可能包含本地路径与个人原文" disabled>导出 JSON</button>
+
+        <button type="button" class="top-btn" id="context-toggle" aria-expanded="false" aria-controls="context-panel">协作进度</button>
+
+        <button type="button" class="top-btn" id="changes-open" hidden>决策变化</button>
+        <button type="button" class="top-btn top-btn-primary" id="open-report" hidden>
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M13 4v16M7 9h3M7 13h3"/>
+          </svg>
+          <span id="open-report-label">成果工作台</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-shell">
+      <div class="workspace">
+        <!-- Center Conversation Column -->
+        <section class="conversation" aria-label="讨论对话区">
+          <div id="version-note" hidden></div>
+          <button class="top-btn" type="button" id="previous-version" hidden>历史版本</button>
+          <div id="welcome" class="welcome">
+
+            <h1>想从哪里<span class="welcome-accent">开始准备？</span></h1>
+            <p class="intro">说说你在考虑的方向，或带上一份项目资料，和四位顾问一起聊聊。</p>
+
+            <div class="advisor-intro-strip" aria-label="四位顾问职责">
+              <span class="advisor-chip personal">个人分析 · 能力档案与原文溯源</span>
+              <span class="advisor-chip career">职业匹配 · 岗位样本与资格差距</span>
+              <span class="advisor-chip industry">行业分析 · 真实场景与风险边界</span>
+              <span class="advisor-chip learning">学习规划 · 工时预算与周排期</span>
+            </div>
+
+            <div class="examples-heading">
+              <span>从真实问题开始</span>
+              <span class="section-count">01 — 03</span>
+            </div>
+            <div class="examples">
+              <button type="button" class="example" data-question="我是大三学生，做过 Python 和 Redis 课程项目，正在比较后端工程与数据工程。未来 24 周，每周投入 8 小时，应该如何选择方向和安排学习？">
+                <span class="example-tag">01 · 方向选择</span>
+                <strong>后端工程，还是数据工程？</strong>
+                <p>从已有项目出发，核验岗位要求并比较半年成长投入。</p>
+                <span class="example-arrow" aria-hidden="true">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                </span>
+              </button>
+
+              <button type="button" class="example" data-question="请帮我梳理个人经历。我有深度学习基础，参与过一个具身智能科研项目。为了判断适合的发展方向，我应该如何描述项目中的职责、成果与能力？">
+                <span class="example-tag">02 · 个人画像</span>
+                <strong>项目经历怎么写进简历？</strong>
+                <p>生成结构化个人能力档案，区分原文支持、约定与待核项。</p>
+                <span class="example-arrow" aria-hidden="true">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                </span>
+              </button>
+
+              <button type="button" class="example" data-question="我希望未来六个月向 AI 应用开发方向发展，每周可以投入 8 小时，已经掌握 Python。请给出分阶段的学习、项目实践与复盘建议。">
+                <span class="example-tag">03 · 阶段规划</span>
+                <strong>每周 8 小时，能做出什么？</strong>
+                <p>按真实可用工时核算路线、实践项目与可执行验收条件。</p>
+                <span class="example-arrow" aria-hidden="true">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div id="messages" class="messages" aria-live="polite"></div>
+
+          <div id="update-log" aria-live="polite"></div>
+          <div id="live-bar" hidden>已暂停派单。正在执行的请求可能完成，你可以先补充条件再继续。</div>
+          <div id="thinking" role="status" class="thinking" hidden>
+            <span class="pulse-ring" aria-hidden="true"></span>
+            <div class="thinking-copy">
+              <strong id="thinking-role">个人分析正在思考</strong>
+              <small id="thinking-task"></small>
+            </div>
+          </div>
+
+          <div id="error" class="error-banner" role="alert" hidden>
+            <span id="error-text"></span>
+            <div class="error-actions">
+              <button type="button" class="retry-btn" id="poll-retry" hidden>重新检查状态</button>
+              <button type="button" class="retry-btn" id="error-dismiss">关闭</button>
+            </div>
+          </div>
+
+          <!-- Composer + Compact Attachment Tray -->
+          <div class="composer-wrap">
+            <button type="button" id="question-reply" hidden></button>
+            <button id="new-replies" type="button" hidden></button>
+            <div id="decision-gate" hidden><span role="status" id="gate-copy"></span> <button type="button" id="release">现在合议</button></div>
+            <div class="composer-shell">
+              <div class="material-bar" id="material-bar">
+                <div class="material-bar-top">
+                  <div class="material-quick-actions">
+                    <button type="button" class="chip-btn" id="pick-materials">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+                      <span>添加文件夹</span>
+                    </button>
+                    <button type="button" class="chip-btn" id="pick-files">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>
+                      <span>添加文件</span>
+                    </button>
+                    <button type="button" class="chip-btn toggle-expanded" id="material-toggle" aria-expanded="false" aria-controls="material-drawer">
+                      <span>资料与署名</span>
+                      <span class="section-count" id="material-count">0</span>
+                    </button>
+                  </div>
+                  <span id="picker-status" role="status" aria-live="polite"></span>
+                </div>
+
+                <div id="material-chips" class="material-chips" role="list" aria-label="已登记资料胶囊"></div>
+
+                <div id="material-drawer" class="material-drawer" hidden>
+                  <div class="material-input-row">
+                    <label class="sr-only" for="materials">粘贴本地路径或网址</label>
+                    <input class="text-input" id="materials" type="text" maxlength="2000" autocomplete="off" placeholder="粘贴本地文件/文件夹路径、GitHub 仓库、课程或论文网址">
+                    <button type="button" class="material-add-btn" id="add-material">添加</button>
+                  </div>
+                  <div id="material-list" class="material-detail-list" role="list" aria-label="已添加的资料详情"></div>
+                  <label class="sr-only" for="person-name">姓名或英文署名</label>
+                  <input class="text-input" id="person-name" type="text" maxlength="500" autocomplete="off" placeholder="姓名或英文署名（选填，用于论文作者顺序匹配，多个别名用分号分隔）">
+                  <p class="material-status-note">只登记本次允许读取的位置（最多 100 项），不提前读取正文或访问网址。移除资料不会删除历史中已有内容，清空后提交会明确停止读取原资料。点击“开始分析”后才执行读取与模型调用。</p>
+                </div>
+              </div>
+
+              <form id="composer">
+                <label class="sr-only" for="question">输入你的问题</label>
+                <textarea id="question" rows="2" maxlength="6000" placeholder="说说你的经历、目标岗位或备考周期……"></textarea>
+                <div class="composer-bottom">
+                  <div class="composer-meta">
+                    <select class="mode-pill" id="mode-label" aria-label="在群聊中指定下一位顾问"><option value="">@ 顾问</option><option value="个人分析">@个人分析</option><option value="职业匹配">@职业匹配</option><option value="行业分析">@行业分析</option><option value="学习规划">@学习规划</option></select>
+                    <select id="pace" aria-label="合议节奏" title="默认在首次合议前留 8 秒，输入时延长至 20 秒"><option value="guided">留时间插话</option><option value="confirm">等我确认</option><option value="auto">自动完成</option></select>
+                    <span id="solo-name" class="mode-pill" hidden></span>
+                    <span class="keyboard-hint">Enter 换行 · 核对资料后点击“开始分析”</span>
+                  </div>
+                  <div class="composer-actions">
+                    <button type="submit" id="send" aria-label="开始分析">
+                      <span>开始分析</span>
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                    <button type="button" id="pause" hidden>暂停</button><button type="button" id="stop" hidden>
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                      <span id="stop-label">停止分析</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+            <p class="composer-note">个人分析支持本机授权材料检索，其他角色按需定向联网检索。关键结论请结合原文依据核实。</p>
+          </div>
+        </section>
+
+        <!-- Right Collaboration Context Panel -->
+        <aside class="context-panel" id="context-panel" aria-label="本次讨论协作状态">
+          <div class="context-header">
+            <span class="context-heading">协作进度</span>
+            <button type="button" class="icon-btn" id="context-close" aria-label="关闭协作面板">✕</button>
+          </div>
+
+          <div class="context-card">
+            <div class="small-label">
+              <span>当前状态</span>
+              <span id="run-status">等待一个好问题</span>
+            </div>
+            <div class="small-label" style="margin-top:10px;">
+              <span>正在关注</span>
+            </div>
+            <p id="current-task" class="current-task">你的背景、目标与选择条件。</p>
+          </div>
+
+          <div class="context-card timeline-wrap">
+            <div class="small-label">
+              <span>全部进度</span>
+              <span class="section-count" id="turn-count">0 轮</span>
+            </div>
+            <ol id="timeline" class="timeline">
+              <li class="timeline-empty">开始后，在这里查看四位顾问之间的任务转交。</li>
+            </ol>
+          </div>
+
+          <div class="context-card budget-card">
+            <div class="budget-row">
+              <label for="max-turns">后台执行步数上限</label>
+              <select id="max-turns">
+                <option value="3">3 步</option><option value="6">6 步</option><option value="12">12 步</option>
+                <option value="16">16 步</option>
+                <option value="20" selected>20 步</option>
+                <option value="25">25 步</option>
+                <option value="30">30 步</option>
+                <option value="40">40 步</option>
+              </select>
+            </div>
+            <p class="budget-note" id="budget-note">按交付进度结束。同一顾问连续处理的步骤合并为一轮。达到上限后，可在原对话中继续。</p>
+          </div>
+
+          <div class="stats-grid dev-only" id="stats" hidden>
+            <div class="stat-cell">
+              <b id="call-count">0</b>
+              <span>模型调用 / 检索</span>
+            </div>
+            <div class="stat-cell">
+              <b id="token-count">—</b>
+              <span>Token 用量</span>
+            </div>
+            <div class="stat-cell">
+              <b id="duration-count">—</b>
+              <span>后端总耗时</span>
+            </div>
+            <div class="stat-cell">
+              <b id="retry-count">0</b>
+              <span>重试 / 截断</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Right Split Report Workbench Drawer (方案 1) -->
+      <aside class="workbench" id="deliveries" aria-labelledby="delivery-title" aria-hidden="true" hidden>
+        <header class="workbench-header">
+          <div class="workbench-title-group">
+            <h2 id="delivery-title" tabindex="-1">成果工作台</h2>
+          </div>
+          <div class="workbench-controls">
+            <button type="button" class="icon-btn" id="toggle-fullscreen" aria-pressed="false" title="切换全屏阅读">全屏</button>
+            <button type="button" class="icon-btn" id="close-delivery" aria-label="关闭成果工作台">关闭</button>
+          </div>
+        </header>
+        <nav class="workbench-tabs" id="delivery-tabs" aria-label="切换产物板块"></nav>
+        <div class="workbench-body folio" id="delivery-pages"></div>
+        <footer class="workbench-footer">
+          <small id="delivery-note"></small>
+          <button type="button" class="btn-secondary" id="save-section">导出本页 HTML</button>
+          <button type="button" class="btn-primary" id="save-report">导出综合报告 HTML</button>
+        </footer>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Private Advisor Inbox Dialog -->
+  <!-- Site Search Allowlist Dialog -->
+  <dialog class="modal-dialog" id="site-dialog" aria-labelledby="site-title">
+    <div class="modal-header">
+      <h2 id="site-title">指定检索网站</h2>
+      <button type="button" class="icon-btn" id="site-cancel-top" aria-label="关闭">✕</button>
+    </div>
+    <form class="modal-body" id="site-form">
+      <p class="modal-intro">留空时使用对应产出的内置网站分组。填写域名后仅检索所列域名及其子域（每个角色最多 24 个，不含协议、路径或搜索指令，用逗号或换行分隔）。没有正文时不会自动扩大范围。</p>
+
+      <label for="site-job">职业匹配</label>
+      <textarea id="site-job" rows="2" placeholder="talent.alibaba.com, job.chinatelecom.com.cn"></textarea>
+
+      <label for="site-industry">行业分析</label>
+      <textarea id="site-industry" rows="2" placeholder="terms.alicdn.com, youzan.com"></textarea>
+
+      <label for="site-learning">学习规划</label>
+      <textarea id="site-learning" rows="2" placeholder="fastapi.tiangolo.com, learn.microsoft.com"></textarea>
+
+      <details>
+        <summary>查看内置网站分组</summary>
+        <div id="site-groups"></div>
+      </details>
+
+      <p id="site-error" class="modal-error" role="alert"></p>
+
+      <div class="modal-footer">
+        <button type="button" class="icon-btn" id="site-default">恢复默认</button>
+        <button type="button" class="icon-btn" id="site-cancel">取消</button>
+        <button type="submit" class="btn-primary">应用到后续分析</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="reading-detail" aria-labelledby="reading-title"><header><strong id="reading-title"></strong><button type="button">关闭</button></header><div id="reading-content"></div></dialog>
+</body>
+</html>

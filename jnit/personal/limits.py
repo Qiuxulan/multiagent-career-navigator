@@ -15,15 +15,18 @@ class Limits:
     chunk_lines: int = 120
     chunk_chars: int = 4000
     long_line_chars: int = 32000
-    search_hits: int = 32
-    overview_hits: int = 32
-    source_limit: int = 48
-    per_file: int = 6
-    evidence_chars: int = 80000
-    project_names: int = 400
-    file_examples: int = 500
-    extra_queries: int = 4
-    extra_hits: int = 12
+    overview_files: int = 12
+    deep_files: int = 6
+    batch_mb: int = 24
+    search_hits: int = 12
+    overview_hits: int = 10
+    source_limit: int = 8
+    per_file: int = 2
+    evidence_chars: int = 9000
+    focused_chars: int = 4200
+    file_examples: int = 24
+    extra_queries: int = 2
+    extra_hits: int = 6
 
     @classmethod
     def load(cls):

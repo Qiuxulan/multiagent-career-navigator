@@ -5,6 +5,7 @@ from pathlib import Path
 from jnit.agents import ROLES
 from jnit.model import Model
 from jnit.scheduler import run
+from jnit.site_search import site_settings
 
 
 def main():
@@ -14,18 +15,25 @@ def main():
     parser.add_argument("--first-role", choices=ROLES, default="个人分析")
     parser.add_argument("--max-turns", type=int, default=20)
     parser.add_argument("--output", type=Path, help="保存本次运行的 JSON 记录")
+    parser.add_argument("--job-sites", default="", help="职业匹配只查这些域名，逗号分隔")
+    parser.add_argument("--industry-sites", default="", help="行业分析只查这些域名，逗号分隔")
+    parser.add_argument("--learning-sites", default="", help="学习规划只查这些域名，逗号分隔")
     parser.add_argument("--materials", type=Path, help="授权读取的个人材料文件夹")
     parser.add_argument('--resource', action='append', default=[], help='添加文件、文件夹或公开网址，可重复使用')
     parser.add_argument('--name', default='', help='论文署名匹配用的完整姓名，多个别名用逗号分隔')
-    parser.add_argument('--min-handoffs',type=int,default=10,help='群聊最低实际转交数')
+    parser.add_argument('--min-handoffs',type=int,default=0,help='群聊最低实际转交数')
+    parser.add_argument("--policy",choices=("evidence","fixed","staged"),default="evidence",help="证据调度、固定轮询或阶段调度")
     args = parser.parse_args()
     if args.max_turns < 1:
         parser.error("最大轮数应为正整数")
     try:
         from jnit.personal.materials import resources_from_message, names_from_message
         resources=[{'location':value} for value in args.resource]+resources_from_message(args.question)
-        result = run(Model(), args.question, role=args.role,
-                     first_role=args.first_role, max_turns=args.max_turns, materials=args.materials, resources=resources, names=args.name or names_from_message(args.question), min_handoffs=args.min_handoffs)
+        model = Model()
+        model.site_settings = site_settings({"职业匹配": args.job_sites, "行业分析": args.industry_sites,
+                                             "学习规划": args.learning_sites})
+        result = run(model, args.question, role=args.role,
+                     first_role=args.first_role, max_turns=args.max_turns, materials=args.materials, resources=resources, names=args.name or names_from_message(args.question), min_handoffs=args.min_handoffs,policy=args.policy)
     except ValueError as error:
         parser.exit(1, str(error) + "\n")
     for turn in result["turns"]:

@@ -1,5 +1,8 @@
 """Dispatch contracts. These describe business actions, not search-provider prompts."""
 SCENARIOS = {
+    'review_work': ('学习规划','用户提交项目或测试报告，需要回看先前计划',
+        '逐项核对验收条件、作品和个人贡献，标出未验证与需返工部分。',
+        '任务编号、作品原文、判断、还需要的复测'),
     'profile_overview': ('个人分析','用户提供资料后需要建立背景与能力概览',
         '整理背景、项目、知识、论文和用户条件。说明哪些是材料事实、哪些采用用户默认约定。给出值得其他角色处理的问题，不按角色名单挨个派单。',
         '可引用的画像判断、具体信息缺口、用户目标与约束、候选后续任务'),
@@ -93,7 +96,10 @@ def scenario_catalog():
 def dispatch_prompt(task):
     intent=task['intent']
     role,condition,instruction,output=SCENARIOS[intent]
+    if task.get("cooperative"):
+        return ("\n"+instruction+" 交付"+output+"。只有发现需要帮助的具体问题才附一项 dispatch_proposals，"
+                '格式 [{"intent":"允许的动作","question":"需要查什么","reason":"结论会怎样变","basis_refs":["依据编号"],"trigger":"new_finding"}]，否则填空数组。')
     return ('\n本轮是调度任务 '+task['id']+'，动作 '+intent+'。触发前提：'+condition+'。\n'
             +instruction+'\n本轮交付要求：'+output+'。处理完当前问题再提出后续任务，不要重复建立完整初始报告。\n'
-            +'始终保留用户目标与约束。个人项目核心参与、课程大部分已掌握是用户约定，不再次要求人工确认。\n'
+            +'以用户实际陈述为准，使用已确认的偏好和分工。\n'
             +(RETURN_FORMAT+'\n' if role!='个人分析' else '')+PROPOSAL_FORMAT)

@@ -1,6 +1,7 @@
 from .cancellation import check_stop
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -8,14 +9,28 @@ import requests
 from dotenv import dotenv_values
 
 
+class ServiceUnavailable(RuntimeError):
+    """Account-wide errors cannot be solved by changing roles."""
+
+
+class IncompleteOutput(RuntimeError):
+    """Both structured output attempts failed."""
+
+
+def mask_contacts(s):
+    s=re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|(?<!\d)\d{17}[\dxX](?!\d)", "[号码已隐藏]",s)
+    s=re.sub(r"[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[邮箱已隐藏]",s)
+    return re.sub(r"(?:sk-|ghp_)[a-zA-Z0-9_-]{18,}", "[密钥已隐藏]",s)
+
+
 class Model:
     def __init__(self):
         root = Path(__file__).resolve().parents[1]
-        config = {**dotenv_values(root.parent / "jnit2" / ".env"),
-                  **dotenv_values(root / ".env"), **os.environ}
+        config = {**dotenv_values(root / ".env"), **os.environ}
         self.key = config.get("JNIT_LLM_API_KEY")
         self.name = config.get("JNIT_LLM_MODEL") or "deepseek-flash"
         self.url = (config.get("JNIT_LLM_BASE_URL") or "https://api.deepseek.com/v1").rstrip("/")
+        self.intent_router = str(config.get("JNIT_INTENT_ROUTER","1")).lower() not in ("0","off","false")
         self.calls = []
         if not self.key:
             raise ValueError("请在 .env 或环境变量中设置 JNIT_LLM_API_KEY")
@@ -32,7 +47,7 @@ class Model:
                       "tools": [{"type": "deepseek_web_search"}, {"type": "deepseek_read_url"}],
                       "messages": [{"role": "system", "content": "围绕公开关键词联网检索。优先给出相关原始来源，不要补写未找到的事实。"},
                                    {"role": "user", "content": "请搜索并概括近期可核查的公开资料：" + query}]},
-                timeout=(10, 90))
+                timeout=(4, 15) if workflow=="intent.route" else (10, 90))
             event["http_status"] = response.status_code
             response.raise_for_status()
             body = response.json()
@@ -77,38 +92,147 @@ class Model:
         finally:
             event["seconds"] = round(time.monotonic() - start, 3)
 
+    def search_sites(self, query):
+        """Return indexed pages only. Never delegate URL selection to chat tools."""
+        check_stop()
+        event = {"tool": "site_search", "query": query}
+        self.calls.append(event)
+        start = time.monotonic()
+        try:
+            response = requests.post(
+                self.url + "/tools/search", headers={"Authorization": "Bearer " + self.key},
+                json={"query": query, "count": 20, "need_content": True},
+                timeout=(8, 35), allow_redirects=False)
+            event["http_status"] = response.status_code
+            if response.status_code != 200:
+                event["error"] = "HTTP " + str(response.status_code)
+                return []
+            body = response.json()
+            if not isinstance(body, dict) or body.get("error") or not isinstance(body.get("results"), list):
+                event["error"] = "invalid_response"
+                return []
+            event["count"] = len(body["results"])
+            return body["results"]
+        except (requests.RequestException, ValueError) as exc:
+            event["error"] = type(exc).__name__
+            return []
+        finally:
+            event["seconds"] = round(time.monotonic() - start, 3)
+
+    def ask_research(self, stage, system, data):
+        return self._json(system, data, research=stage)
+
     def ask(self, system, data):
-        payload = dict(model=self.name, temperature=0.2, max_tokens=2000,
+        return self._json(system, data)
+
+    def ask_bounded(self, stage, system, data, smaller):
+        return self._json(system, data, workflow=stage, smaller=smaller)
+
+    def ask_personal(self, stage, system, data):
+        """Keep structured extraction separate from the other roles' generation settings."""
+        return self._json(system, data, stage)
+
+    def _json(self, system, data, stage=None, *, research=None, workflow=None, smaller=None):
+        limits = {'plan': 1400, 'profile': 3200, 'review': 1200}
+        if stage=="profile" and isinstance(data,dict) and data.get("画像阶段")=="focused":
+            limits["profile"]=4200
+        payload = dict(model=self.name, temperature=0.2, max_tokens=limits.get(stage, 2000),
                        response_format={"type": "json_object"},
                        messages=[{"role": "system", "content": system},
-                                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)}])
+                                 {"role": "user", "content": json.dumps(data, ensure_ascii=False, separators=(',', ':'))}])
+        if research:
+            payload.update(temperature=0, max_tokens=1000 if research == 'plan' else 4600)
+        if workflow:
+            cap = 650 if workflow.startswith(("council.","forum.")) else {"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
+                   "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
+                   "peer.inspect":850, "peer.resolve":800, "dispatch.choose": 400, "dispatch.replenish": 1600}[workflow]
+            payload.update(temperature=0, max_tokens=cap)
+        if (stage or research or workflow) and self.name.lower().startswith('deepseek'):
+            payload["thinking"] = {"type": "disabled"}
         for attempt in range(2):
+            if stage or workflow or research:
+                payload["messages"][1]["content"]=mask_contacts(payload["messages"][1]["content"])
             event = {"attempt": attempt + 1}
+            if workflow:
+                event.update(stage=workflow, max_tokens=payload["max_tokens"],
+                             input_chars=sum(len(m["content"]) for m in payload["messages"]))
+            if research:
+                event.update(stage='research.' + research, max_tokens=payload['max_tokens'])
+            if stage:
+                event.update(stage='personal.'+stage, max_tokens=payload['max_tokens'],
+                             input_chars=sum(len(m['content']) for m in payload['messages']))
             self.calls.append(event)
             start = time.monotonic()
             try:
                 check_stop()
                 response = requests.post(self.url + "/chat/completions", json=payload,
                                          headers={"Authorization": "Bearer " + self.key},
-                                         timeout=(10, 90))
+                                         timeout=(4, 15) if workflow=="intent.route" else (10, 90))
                 event["http_status"] = response.status_code
                 if not response.ok:
+                    if response.status_code in (401, 402, 403, 429):
+                        raise ServiceUnavailable("模型服务暂不可用，HTTP " + str(response.status_code))
                     raise RuntimeError("模型请求失败，HTTP " + str(response.status_code))
-                body = response.json()
-                event["usage"] = body.get("usage", {})
-                choice = body["choices"][0]
-                event["finish_reason"] = choice.get("finish_reason")
                 try:
+                    body = response.json()
+                    event["usage"] = body.get("usage") or {}
+                    choice = body["choices"][0]
+                    event["finish_reason"] = choice.get("finish_reason")
                     value = json.loads(choice["message"]["content"])
-                    if isinstance(value, dict) and choice.get("finish_reason") != "length":
+                    valid = isinstance(value, dict) and choice.get("finish_reason") != "length"
+                    if valid and workflow:
+                        valid = choice.get("finish_reason") == "stop"
+                        if workflow == "path.design":
+                            valid = valid and isinstance(value.get("routes"), list) and bool(value["routes"])
+                        if workflow == "path.resources":
+                            valid = valid and isinstance(value.get("resources"), list)
+                        if workflow == "path.queries":
+                            valid = valid and isinstance(value.get("queries"), list)
+                        if workflow in ("path.review","team.review"):
+                            valid = valid and isinstance(value.get("answer"),str) and bool(value["answer"].strip())
+                        if workflow.startswith("learning."):
+                            query = workflow == "learning.start" and (
+                                value.get("search_queries") or value.get("search_query"))
+                            answer = isinstance(value.get("answer"), str) and value["answer"].strip()
+                            structured = "调度指令" not in data or isinstance(value.get("artifact"), dict)
+                            valid = valid and bool(query or (answer and structured))
+                    if valid and research:
+                        key = "queries" if research == "plan" else "artifact"
+                        valid = (choice.get('finish_reason') == 'stop'
+                                 and isinstance(value.get(key), list if research == 'plan' else dict))
+                    if stage:
+                        keys = {'plan': ('queries', 'groups'), 'profile': ('claims',), 'review': ('verdicts',)}
+                        valid = (valid and choice.get("finish_reason") == "stop"
+                                 and any(isinstance(value.get(k), list) for k in keys[stage]))
+                    if valid:
                         return value
-                except (ValueError, TypeError):
+                except (ValueError, TypeError, KeyError, IndexError, AttributeError):
                     pass
                 event["invalid_json"] = True
-                payload["max_tokens"] = 4000
+                if workflow=="intent.route":raise ValueError("意图格式无效")
+                if workflow and attempt == 0:
+                    instruction = ("压缩回答到600字以内，最多4项判断、1条派单，保留依据、必需字段和未解决事项。"
+                                   if workflow.startswith("learning.") else "按指定结构精简返回，选择理由不超过60字。")
+                    if workflow.startswith(("path.", "team.")):
+                        instruction = "保留原格式和全部必需字段，每项仅写一句。每条路线最多3项任务，减少重复，禁止附上原文全文。"
+                    payload = dict(payload, max_tokens=min(4800, cap + 1000),
+                                   messages=[{"role": "system", "content": system + "\n上次输出中断。只返回完整 JSON。" + instruction},
+                                             {"role": "user", "content": json.dumps(smaller, ensure_ascii=False, separators=(',', ':'))}])
+                elif stage and attempt == 0:
+                    instruction = {'plan': '仅列最重要的四组资料和两个查询。',
+                                   'profile': '只保留最有依据的三条 claims、关键缺口和必要的转交，不再补查。',
+                                   'review': '每项仅给 index、verdict 和不超过20字的 reason。'}[stage]
+                    retry_system = system + '\n上次输出不完整。只返回完整 JSON。' + instruction
+                    payload = dict(payload, max_tokens=min(4800, limits[stage]*2),
+                                   messages=[{"role": "system", "content": retry_system},
+                                             payload["messages"][1]])
+                elif research:
+                    payload["max_tokens"] = 1600 if research == "plan" else 5600
+                elif not stage:
+                    payload["max_tokens"] = 4000
             except requests.RequestException:
                 event["error"] = "network_error"
                 raise RuntimeError("无法连接模型服务，请检查网络和配置") from None
             finally:
                 event["seconds"] = round(time.monotonic() - start, 3)
-        raise RuntimeError("模型连续两次返回不完整或不合法的 JSON")
+        raise IncompleteOutput("模型连续两次返回不完整或不合法的 JSON")

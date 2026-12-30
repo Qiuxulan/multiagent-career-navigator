@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jnit.local/schemas/learning.schema.json",
+  "title": "学习规划产物",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "budget": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "weeks": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "weekly": {
+              "type": "number",
+              "minimum": 0
+            },
+            "reserve": {
+              "type": "number",
+              "minimum": 0
+            },
+            "available": {
+              "type": "number",
+              "minimum": 0
+            },
+            "confirmed": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "weeks",
+                  "weekly",
+                  "reserve"
+                ]
+              }
+            }
+          },
+          "required": [
+            "weeks",
+            "weekly",
+            "reserve",
+            "available",
+            "confirmed"
+          ]
+        }
+      ]
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "goal": {"type": "string"},
+          "risk": {"type": "string"},
+          "hours": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minimum_weeks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shortfall": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minutes": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "buffer_minutes": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "goal",
+          "risk",
+          "hours",
+          "minimum_weeks",
+          "shortfall",
+          "minutes",
+          "buffer_minutes"
+        ]
+      }
+    },
+    "chosen": {"type": "string"},
+    "project": {"type": "string"},
+    "switch": {"type": "string"},
+    "diagnosis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "state": {
+            "enum": [
+              "可跳过",
+              "补练",
+              "先测"
+            ]
+          },
+          "why": {"type": "string"},
+          "diagnose": {"type": "string"},
+          "fail": {"type": "string"},
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "why",
+          "diagnose",
+          "fail",
+          "refs"
+        ]
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "output": {"type": "string"},
+          "gate": {"type": "string"},
+          "fail": {"type": "string"},
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "minutes",
+          "output",
+          "gate",
+          "fail",
+          "refs"
+        ]
+      }
+    },
+    "schedule": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "week": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "work": {
+            "type": "number",
+            "minimum": 0
+          },
+          "slack": {
+            "type": "number",
+            "minimum": 0
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minutes": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "minutes"
+              ]
+            }
+          }
+        },
+        "required": [
+          "week",
+          "work",
+          "slack",
+          "parts"
+        ]
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {"type": "string"},
+          "url": {"type": "string"},
+          "chapter": {"type": "string"},
+          "use": {"type": "string"},
+          "hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "fee": {"type": "string"},
+          "time_quote": {"type": "string"},
+          "alternative": {"type": "string"}
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "chapter",
+          "use",
+          "hours",
+          "fee",
+          "time_quote",
+          "alternative"
+        ]
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verdict": {
+            "enum": [
+              "材料通过",
+              "需返工",
+              "待验证"
+            ]
+          },
+          "reason": {"type": "string"},
+          "next": {"type": "string"}
+        },
+        "required": [
+          "task",
+          "verdict",
+          "reason",
+          "next"
+        ]
+      }
+    },
+    "review": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": [
+    "budget",
+    "routes",
+    "chosen",
+    "project",
+    "switch",
+    "diagnosis",
+    "tasks",
+    "schedule",
+    "resources",
+    "checks",
+    "review"
+  ]
+}
