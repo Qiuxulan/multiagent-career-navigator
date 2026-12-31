@@ -21,7 +21,7 @@ notepad .env
 .\.venv\Scripts\python.exe server.py --port 8020
 ```
 
-打开 [本机工作台](http://127.0.0.1:8020/)。[版本检查](http://127.0.0.1:8020/api/review-mode) 应显示 `coop-v8`。[配置检查](http://127.0.0.1:8020/api/status) 中 `configured` 只表示读到配置，余额、模型权限和搜索能力要通过实际任务验证。关闭服务用 Ctrl+C，修改配置后重新启动。端口被占用可换成 8021，并同步更改访问地址。
+打开 [本机工作台](http://127.0.0.1:8020/)。[版本检查](http://127.0.0.1:8020/api/review-mode) 应显示 `coop-v9`，并列出 `P01`、`L01`、`J01`、`I01` 四项独立任务。[配置检查](http://127.0.0.1:8020/api/status) 中 `configured` 只表示读到配置，余额、模型权限和搜索能力要通过实际任务验证。关闭服务用 Ctrl+C，修改配置后重新启动。端口被占用可换成 8021，并同步更改访问地址。
 
 macOS 或 Linux 可以用 `python3 -m venv .venv`，将后续 Python 路径换为 `.venv/bin/python`，把 `.env.example` 复制成 `.env` 后编辑。文件夹对话框依赖本机图形环境。当前应用仅监听本机回环地址，队友各自启动。
 
@@ -151,7 +151,7 @@ macOS 或 Linux 可以用 `python3 -m venv .venv`，将后续 Python 路径换�
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -p "test_*.py"
-node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thread.test.mjs
+node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thread.test.mjs web/tests/independent.mjs web/tests/market.mjs web/tests/router.mjs
 ```
 
 前端测试推荐 Node.js 22 或更新版本。正常启动无需 Node.js。详见[三组联机验收记录](docs/验收记录.md)，含每步 Token、耗时和检索次数。历史交接和实验说明可供参考，本分支以此 README 和实际代码为准。
@@ -173,4 +173,3 @@ node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thr
 - 群聊意图识别可以通过输入框旁的开关控制。默认思考参数见 `.env.example`。独立任务可直接选择一位顾问运行。
 - `benchmark_*.py`、`benchmarks/`、`replay_*.py` 和 `check_*.py` 是可选开发工具。历史实验的输入需自行准备。按会话回放的脚本使用 `JNIT_REPLAY_ROOM` 环境变量或 `--archive` 参数，值为本地 `runs/rooms/` 下的文件名去掉 `.json`。检索基准用的额外匿名化别名可逐行写在 `runs/private-redactions.txt`。
 - `benchmark_router_abcd.py` 用四种策略比较相同问题，每次执行一组。使用包含一个 2,000 文件资料目录的本地会话，命令示例为 `python benchmark_router_abcd.py B runs/rooms/ROOM_ID.json --batch trial1`。替换示例会话名后再运行。A 至 D 分别对应规则、意图识别、模型选择任务和额外自主补查。运行会调用模型及搜索接口并产生费用。可用 `python export_router_abcd.py runs/trial1 exports/trial1` 在本机生成结果页和 CSV。实验输出可能包含个人内容，请勿直接发布。
-- 完整版前端测试可在 PowerShell 中执行 `node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thread.test.mjs web/tests/independent.mjs web/tests/market.mjs web/tests/router.mjs`。
