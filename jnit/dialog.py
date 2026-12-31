@@ -6,7 +6,7 @@ from uuid import uuid4
 import re
 
 from .agents import ROLES
-from .clarifications import Inbox
+from .clarifications import Inbox, asks_for_time
 from .cancellation import check_stop
 from .learning import budget, latest
 from .model import mask_contacts
@@ -42,7 +42,7 @@ def topic(text):
         return "ownership"
     if re.search("到岗|出勤|连续实习", text):
         return "eligibility"
-    if re.search("每周|学习时间|准备几周|学习周期", text):
+    if asks_for_time(text):
         return "time"
     return ""
 
@@ -51,6 +51,9 @@ def classify(text, target=""):
     """Return scope, primary owner. Explicit mentions override who speaks first."""
     from .discourse import detect
     special=detect(text,target)
+    if special and special[0]=="horizon" and time_summary(text) and re.search(
+            "每周|每天|学习计划|准备时间|学习周期|投入|改成|调整为", text):
+        special = None
     if special:return special
     if trial(text) and time_summary(text) and not OWN.search(text):
         return "question",target or "学习规划"
@@ -111,6 +114,8 @@ def classify(text, target=""):
         text,
     ):
         return "ownership", "个人分析"
+    if re.search(r"(?:我|本人)(?:最近|刚刚|新近|刚|最新|已经|曾经|此前|之前|也|还|已)*(?:完成|做过|做完|加入|参与过|搭建|维护)",text) and not re.search(r"[?？]|^(如果|假设|假如)",text):
+        return "ownership","个人分析"
     if re.search(
         "停止招聘|已经下架|岗位过期|核实在招|重新搜|重新查|补搜|查一下|查找|联网|重新检索",
         text,
@@ -158,6 +163,8 @@ class Room(Inbox):
 
     def ask(self, role, key, question, reason):
         with self.lock:
+            if key != "time" and asks_for_time(question or ""):
+                return self.ensure_time()
             from .revisions import suppress
             if suppress(self.receipts,question or ""):return
             area = topic(question or "")
@@ -177,11 +184,6 @@ class Room(Inbox):
                 ):
                     return
             if not question or not reason:
-                return
-            if (
-                re.search("每周|学习时间|准备几周|学习周期", question)
-                and "time" in self.items
-            ):
                 return
             if any(
                 r["question"] == question[:150] and r["role"] == role
@@ -238,15 +240,23 @@ class Room(Inbox):
                 raise ValueError("消息或收件人无效")
             self.validate_question(key,target)
             text = mask_contacts(text.strip())
+            if key == "time" and re.fullmatch(r"[\d.零一二三四五六七八九十两半]+\s*个?(?:小时|分钟|h)",text,re.I):
+                text = "每周" + text
             kind, owner = classify(text, target)
             if key:
                 item=self.items[key]
                 if kind=="question" and not trial(text):
                     inferred={"constraints":"eligibility","device":"plan","sector":"industry"}
                     if key in inferred:kind,owner=inferred[key],item["role"]
-                    elif re.search("负责|分工|本人写|亲自",item["question"]) and re.search("我写|本人|我做|自己|队友",text):
-                        kind,owner="ownership","个人分析"
-                if not trial(text):item.update(status="shared")
+                    elif not re.search(r"[?？]|^(为什么|怎么|请问|能否|可以不|不清楚|不知道|跳过|暂不|不想|不确定|不方便|随便|好的?$|谢谢|不用|如何|能不能|啥意思)",text.strip()):
+                        question=item["question"]
+                        if re.search(r"经历|积累|背景|项目|进展|做过|产出|成果|研究|科研|实现|能力|掌握|技能|课程|负责|分工|参与|论文|作品|学过|基础",question) or item["role"]=="个人分析":
+                            kind,owner="ownership","个人分析"
+                        elif re.search(r"设备|费用|资源|预算|练习",question):
+                            kind,owner="plan","学习规划"
+                        elif re.search(r"城市|地域|学历|到岗|实习|出勤",question):
+                            kind,owner="eligibility","职业匹配"
+                if not trial(text) and key != "time" and kind!="question":item.update(status="shared")
 
             if material_ids and kind != "direction":
                 kind, owner = ("repository" if repository else "ownership"), "个人分析"
@@ -340,10 +350,8 @@ class Room(Inbox):
                     )
                 )
             if kind=="eligibility" and "constraints" in self.items:self.items["constraints"]["status"]="shared"
-            if has_time and kind != "question":
-                b = budget(self.goal + "\n" + self.shared())
-                if {"weeks", "weekly"} <= set(b["confirmed"]) and "time" in self.items:
-                    self.items["time"]["status"] = "shared"
+            if has_time and kind != "question" and "time" in self.items:
+                self.ensure_time()
             self.signal.notify_all()
             return deepcopy(ev)
 

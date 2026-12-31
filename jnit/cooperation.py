@@ -123,11 +123,11 @@ class Collaboration(Agenda):
         if a["intent"]=="feedback_respond":
             # Never present unsupported material as a live personal claim.
             if not any(live(self.graph,f["id"]) for f in a["findings"]) and any(f.get("quarantined") for f in a["findings"]):
-                a["speaker_text"]="涉及个人分工的部分还需你的确认。"
+                a["speaker_text"]="保留项目经历，暂不把团队成果归到个人名下。"
         if a["intent"]=="feedback_revise_profile":
             declaration=next((f for f in a["findings"] if f.get("provenance")=="用户自述"),None)
             if declaration:
-                a["speaker_text"]="按你补充的分工，面试时可以讲自己负责的部分。"+("建议先讲评估口径、基线和误差分析，模型调优指标单列为项目结果。" if "评估" in declaration["quote"] else "项目最终指标单列为团队结果。")
+                a["speaker_text"]="已将你的补充记入个人经历："+(declaration.get("quote") or declaration["statement"])[:160]
         if task.get("issue"):
             a["speaker_text"]=" ".join(f["statement"] for f in a["findings"] if live(self.graph,f["id"]))[:220]
             if not a["speaker_text"]:
@@ -300,7 +300,7 @@ class Collaboration(Agenda):
         elif self.mode=="dynamic" and len(pool)>1 and score(t)==4 and len(set(x["role"] for x in pool))>1:
             short=dict(goal=self.goal[:300],candidates=[task_summary(v) for v in pool[:4]])
             try:
-                v=workflow_ask(model,"dispatch.choose",'在合法请求中选一个最能改变交付的动作。只输出 {"index":0,"reason":"简短业务依据"}。',short,short)
+                v=workflow_ask(model,"dispatch.choose",'在合法请求中选一个最能改变交付的动作。只输出 JSON {"index":0,"reason":"简短业务依据"}。',short,short)
                 k=v.get("index")
                 if type(k)==int and k in range(len(short["candidates"])):
                     t=pool[k];method="model_within_priority";reason=clean(v.get("reason")) or t["reason"]

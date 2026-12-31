@@ -53,9 +53,9 @@ def attach_declaration(reply, t):
     # Acknowledgement is a distinct typed fact. Never promote a paraphrase into authorship.
     art = reply.artifact
     statement = re.split(r"[。；\n]", t["question"])[0][:210]
-    if re.search(
-        "自述|(?:用户|本人|我).{0,12}(负责|参与|独立|完成|实现|写的|做的|写过)|队友负责|自己完成", statement
-    ) and not re.match("待核实|若|如果", statement):
+    explicit = re.search("自述|(?:用户|本人|我).{0,12}(负责|参与|独立|完成|实现|写的|做的|写过)|队友负责|自己完成", statement)
+    responding = t.get("reply_key") and t.get("kind")=="ownership" and not re.search(r"[?？]",statement)
+    if (explicit or responding) and not re.match("待核实|若|如果|假设", statement):
         if t.get("cooperative"):
             statement=re.split(r"[。；\n]\s*(?=请|帮我|希望|麻烦|建议|之前|能否|能不能|你|哪些)",t["question"],maxsplit=1)[0][:360].strip().removeprefix("补充一下，")
         line = ("本人说明　" if t.get("cooperative") else "用户自述（尚未独立验证）　") + statement

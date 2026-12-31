@@ -157,6 +157,12 @@ a:hover {
   border: 0;
 }
 
+.history-row { display: flex; align-items: center; gap: 4px; }
+.history-row .history-item { flex: 1; min-width: 0; }
+.history-delete { flex: none; border: 0; background: transparent; color: var(--muted); padding: 8px; cursor: pointer; font-size: 12px; }
+.history-delete:hover:not(:disabled) { color: #b94747; }
+.history-delete:disabled { opacity: .4; cursor: default; }
+
 [hidden] {
   display: none !important;
 }
@@ -1613,7 +1619,8 @@ body.workbench-open .context-panel {
 
 .material-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 6px;
   margin-top: 8px;
 }
@@ -1623,6 +1630,7 @@ body.workbench-open .context-panel {
 }
 
 .material-pill {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1672,12 +1680,19 @@ body.workbench-open .context-panel {
 }
 
 .material-drawer {
+  max-height: min(30dvh, 270px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--line-strong);
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.material-drawer > * {
+  flex: none;
 }
 
 .material-input-row {

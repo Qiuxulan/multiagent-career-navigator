@@ -171,7 +171,9 @@ class Coordinator:
         retry = retry and task['failure_count'] == 1
         task['status'] = 'retry_wait' if retry else 'failed'
         task['failed_after_turn'] = len(self.artifacts)
-        event = dict(task_id=task['id'], role=task['role'], intent=task['intent'],
+        failed_roles=getattr(error,"failed_roles",[])
+        event = dict(task_id=task['id'], role="、".join(failed_roles) if failed_roles else task.get("executor",task['role']), intent=task['intent'],
+                     executor=getattr(error,"executor",task.get("executor",task["role"])),failed_roles=failed_roles,
                      after_turn=len(self.artifacts), reason=str(error)[:240],
                      outcome='deferred' if retry else 'failed')
         if not retry:

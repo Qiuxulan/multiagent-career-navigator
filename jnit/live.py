@@ -145,7 +145,12 @@ def enqueue(c, box, events):
                     plan=[p for p in plan if p[1]!="impact"] or [(owner,"respond")]
                 if kind=="question" and ev.get("target"):
                     plan=[(ev["target"],"respond")]
-            if ev["target"] and plan[0][0] != ev["target"] and kind!="explore":
+            if ev.get("key") and kind=="ownership" and ev.get("target") and ev["target"]!=P:
+                # First update the evidence. Return to the asker with the new facts.
+                op={J:"check_requirements",I:"verify_premise",L:"redesign"}[ev["target"]]
+                if not any(r==ev["target"] and action!="impact" for r,action in plan):
+                    plan.insert(1,(ev["target"],op))
+            elif ev["target"] and plan[0][0] != ev["target"] and kind!="explore":
                 plan.insert(0, (ev["target"], "respond"))
             if "time" in ev.get("intents", [kind]) and last:
                 ev["old_budget"] = last["budget"]
@@ -196,11 +201,15 @@ def enqueue(c, box, events):
             after = []
             for role, op in plan:
                 ident = "D" + short_id()
+                returning=bool(ev.get("key") and kind=="ownership" and role!=P and op!="impact")
+                question=ev["text"]
+                if returning:
+                    question="原问题："+ev["reply_to"]+"\n用户补充："+ev["text"]+"\n结合更新后的个人经历修订受影响的判断，说明变化，勿重复询问已回答内容。"
                 task = dict(
                     id=ident,
                     role=role,
                     intent="feedback_" + op,
-                    question=ev["text"],reply_to=ev.get("reply_to",""),
+                    question=question,reply_to=ev.get("reply_to",""),reply_key=ev.get("key"),returning=returning,
                     reason=(
                         "用户在群内点名，优先回答。"
                         if ev["target"] == role
@@ -277,7 +286,7 @@ def declaration_only(t):
     # A statement about division of labour doesn't by itself request a new corpus search.
     text=t.get("question","")
     return (t.get("cooperative") and t.get("op")=="revise_profile" and t.get("kind")=="ownership"
-            and not t.get("material_ids") and len(text)<=200
+            and not t.get("material_ids") and not t.get("reply_key") and len(text)<=200
             and re.search(r"(?:我|本人|用户)(?:自己|主要|只|当时|实际|是|在.{1,22}中)?(?:负责|参与|完成|实现|写的|做的)",text)
             and not re.search(r"疑问|不确定|核查|检查|核实|查一|找出|追溯|核对|补查|搜|检索代码|查看|深读|证明|新材料|附件|提交记录|[?？]|github|https?://",text,re.I))
 

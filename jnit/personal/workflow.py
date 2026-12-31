@@ -8,6 +8,7 @@ import hashlib
 import re
 from pathlib import Path
 from uuid import uuid4
+from urllib.parse import urlsplit
 from .retrieval import baseline, first_pass
 import os
 from dotenv import dotenv_values
@@ -15,6 +16,7 @@ from .privacy import public_candidate
 from ..model import ServiceUnavailable
 from ..segments import profile_parts, review_parts
 from .grounding import material_observations, structural_observations
+
 
 from .evidence import EvidenceLedger
 from .collection import MaterialCollection
@@ -45,6 +47,21 @@ csv_stats 为本机按全表统计的值，可与真实表头原句共同作证�
 """
 LABELS = {'supported': '材料支持', 'inferred': '合理推断', 'pending': '暂不确定',
           'assumed': '按资料约定', 'self_reported': '用户自述', 'stale': '依据已变化', 'superseded': '已修订'}
+
+
+def profile_finding(claim):
+    """A cited self-report can guide planning without proving independent work."""
+    origin=claim.get("provenance")
+    state={"supported":"supported","assumed":"assumed"}.get(claim["status"],"tentative")
+    statement=claim["fact"]
+    if origin=="参考资料":
+        state="tentative"
+    elif claim["status"]=="self_reported" and claim.get("quote"):
+        if claim.get("scope") in ("background","preference","project","exposure"):
+            state="assumed"
+            statement="按"+(origin or "自述")+"，"+statement
+    return dict(statement=statement,evidence_refs=[claim["id"]],provenance=origin,state=state)
+
 
 
 class PersonalSession:
@@ -125,6 +142,19 @@ class PersonalSession:
         trace['evidence_char_budget'] = (self.limits.evidence_chars if overview
                                          else min(self.limits.evidence_chars, self.limits.focused_chars))
 
+        github = []
+        for resource in self.overview.get('materials', []):
+            url = urlsplit(resource['location'])
+            if url.hostname not in ('github.com', 'www.github.com'):
+                continue
+            parts = url.path.strip('/').split('/')
+            if not parts[0]:
+                continue
+            meta = resource.get('metadata', {})
+            github.append(dict(kind='主页' if len(parts)==1 else '仓库或文件',
+                               status=resource['status'], path=url.path,
+                               repositories=meta.get('visible_repositories', [])[:50]))
+
         def generate(batch, final=False):
             instructions = advisor_instructions("个人分析") + PROMPT + "\n额外给出 message，2句自然中文。结合一项具体经历讲清眼下最值得做什么，无需复述个人信息或编号。"
             if overview:
@@ -153,6 +183,10 @@ class PersonalSession:
                 data['允许的后续动作'] = {k:v['role'] for k,v in scenario_catalog().items()}
                 data['相关讨论'] = [dict(role=r.get('role'), summary=short(r.get('answer', ''), 240))
                                   for r in history.get('已有发言', [])[-3:]]
+            if github:
+                data['已登记的 GitHub 资料'] = github
+                instructions += ('\n已登记的 GitHub 地址无需再向用户索取。主页可见仓库只作线索，'
+                                 '不证明代码已读取或独立完成。未读到实现时先查已有本地项目，说明证据范围。')
             if history.get("补充条件"):
                 data["用户补充条件"]=history["补充条件"]
             instructions+='\n若某个关键细节只有用户本人能回答，可给出可选的 clarify 对象，含 question 和 reason。只问一件事，不影响当轮交付。'
@@ -161,6 +195,11 @@ class PersonalSession:
                 instructions += '\n已完成补查。合并已有依据及本次新材料，不再请求补查。'
             value = profile_parts(lambda prompt, part: ask(model, "profile", prompt, part, trace),
                                   instructions, data, trace)
+            if (any(g['kind'] == '主页' for g in github) and isinstance(value, dict)
+                    and isinstance(value.get('clarify'), dict)):
+                question = str(value['clarify'].get('question', ''))
+                if re.search(r'github.{0,12}(主页|地址|链接|清单|列表)|仓库(清单|列表)', question, re.I):
+                    value.pop('clarify', None)
             if not isinstance(value, dict) or not isinstance(value.get('claims'), list):
                 raise ValueError('个人分析输出格式错误')
             value['claims'] = [dict(c) for c in value['claims'][:8] if isinstance(c,dict)]
@@ -344,8 +383,7 @@ class PersonalSession:
                       or any(b["failed"] for b in trace.get("profile_batches", [])))
         artifact=dict(brief=short(value.get('message') or '',200) if isinstance(value.get('message'),str) else '',
             status='done' if accepted and not incomplete else 'partial',
-            findings=[dict(statement=c['fact'],evidence_refs=[c['id']],provenance=c.get('provenance'),
-                           state='assumed' if c['status']=='assumed' else 'supported' if c['status']=='supported' and c.get('provenance')!='参考资料' else 'tentative') for c in accepted],
+            findings=[profile_finding(c) for c in accepted],
             unresolved=gaps,changes=[f"{e['old']} → {e['new']}　{e['reason']}" for e in revisions],
             planning_context=context if isinstance(context,dict) else {},clarify=value.get('clarify'))
         return Reply(answer='\n'.join(lines), next_role=role, task=next_task if role else '',

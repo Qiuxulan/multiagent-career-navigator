@@ -132,6 +132,9 @@ def opinion(model,role,rows,options,old,stop,voices=None):
     if voices:data["讨论中其他顾问的取舍，仅作参考"]=voices
     sig=digest(data)
     prior=next((x for x in old if x["role"]==role and x.get("key")==sig and x.get("mode")=="agent"),None)
+    cached=getattr(_worker,"council_cache",{})
+    if sig in cached and cached[sig].get("role")==role:
+        return dict(cached[sig],reused=True)
     if prior:return dict(prior,reused=True)
     prompt=instructions(role)+REMITS[role]+"""
 优先说明场景和做法。个人分工必须标明自述。用“项目中有”描述团队产物，避免“你已有”。招聘侧线索只能说明工作内容。你正在与其他顾问共同选择优先准备的路线。结合一个具体事实给出本方专业意见，保留分歧。偏好由程序另行处理。参考材料只供理解，不要引用其他顾问的编号。只选确有依据的方向，证据不足可弃权。仅返回 JSON
@@ -169,6 +172,15 @@ def opinion(model,role,rows,options,old,stop,voices=None):
                 switch=clean(value.get("switch"))[:105])
 
 
+def cached_opinion(model,role,rows,options,old,stop,voices,cache):
+    # Thread-local input avoids passing another role's successful opinion as evidence.
+    _worker.council_cache=cache
+    try:
+        return opinion(model,role,rows,options,old,stop,voices)
+    finally:
+        _worker.council_cache={}
+
+
 def decide(model,history,dispatch):
     state=history["协作状态"]
     plan,previous,rows=active_rows(history)
@@ -176,14 +188,31 @@ def decide(model,history,dispatch):
     options=routes(plan)
     prev=previous.get("council",{}).get("opinions",[])
     stop=getattr(_worker,"stop",None)
+    cache=dispatch.setdefault("council_cache",{})
+    failures=[]
+    opinions=[]
     with ThreadPoolExecutor(max_workers=4) as pool:
         # Keep context stable on preference-only changes. Never carry a superseded fact.
         voices=[(a["role"],a["speaker_text"][:106]) for a in state['artifacts']
                 if a.get("forum",{}).get("topic") in ("compare","discussion") and a["forum"].get("fresh")
                 and all(r in state["decision_refs"] for r in a["forum"]["refs"])][-3:]
-        work=[pool.submit(opinion,model,k,rows,options,prev,stop,[v for v in voices if v[0]!=k]) for k in ROLES]
-        opinions=[f.result() for f in work]
+        work=[pool.submit(cached_opinion,model,k,rows,options,prev,stop,
+                          [v for v in voices if v[0]!=k],cache) for k in ROLES]
+        for role,future in zip(ROLES,work):
+            try:
+                result=future.result()
+                cache[result["key"]]=deepcopy(result)
+                opinions.append(result)
+            except (RuntimeError,ValueError,TypeError,KeyError,IndexError,OSError) as error:
+                check_stop()
+                failures.append((role,error))
     check_stop()
+    if failures:
+        from .model import ServiceUnavailable
+        error=next((e for _,e in failures if isinstance(e,ServiceUnavailable)),failures[0][1])
+        error.failed_roles=[r for r,_ in failures]
+        error.executor="四方合议"
+        raise error
     # Preserve a real, evidence-backed position taken in the current discussion.
     start=max((i for i,a in enumerate(state["artifacts"]) if a.get("intent") in FINAL or a is plan),default=-1)
     for a in state["artifacts"][start+1:]:

@@ -50,6 +50,8 @@ def provenance(source, c):
         return '参考资料'
     if source.get('kind')=='self_report':
         return '用户自述'
+    if re.match(r'https?://(?:www\.)?github\.com/',source.get('url') or '',re.I) and basis=='material' and c.get("scope")!="contribution":
+        return '公开仓库记录'
     if source.get('category')=='profile' or '简历' in source.get('display_path',''):
         return '简历自述'
     if basis=='paper_authorship':

@@ -183,11 +183,12 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                     if active:
                         continue
                     coordinator.stop_reason='本轮可用工作已结束，仍有任务执行失败，保留已有结果'
-                    result.update(status='needs_revision',error=current+'未完成：'+str(error),failed_role=current)
+                    who="、".join(getattr(error,"failed_roles",[])) or event.get("executor",current)
+                    result.update(status='needs_revision',error=who+'未完成：'+str(error),failed_role=who)
                     break
                 coordinator.stop_reason=str(error)
             record_attempt(False,body_end,body_stop)
-            result.update(status='error',error=str(error),failed_role=current)
+            result.update(status='error',error=str(error),failed_role="、".join(getattr(error,"failed_roles",[])) or active.get("executor",current))
             break
         record=dict(turn=number,role=current,input_task=task,**asdict(reply))
         quality=bool(graph and getattr(graph,"quality",False))

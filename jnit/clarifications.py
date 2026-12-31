@@ -6,7 +6,20 @@ import re
 from .learning import budget, clean, latest, render, reprice, course_only
 from .model import mask_contacts
 
-TIME = "你计划准备几周？每周大约有几小时？只回答一项也可以。"
+def time_question(b):
+    known = set(b["confirmed"])
+    if {"weeks", "weekly"} <= known:
+        return ""
+    if "weeks" in known:
+        return "每周大约能投入多少小时学习？"
+    if "weekly" in known:
+        return "你打算用多长时间完成学习计划？可以按周、月或年回答。"
+    return "你打算学习多久，每周能投入多少小时？可以先回答一项。"
+
+
+def asks_for_time(question):
+    return (not re.search("到岗|出勤|连续实习|实习时长", question) and
+            bool(re.search("每周|每星期|每天.*小时|学习时间|准备几周|学习周期|学习多久|准备多久|投入多少时间", question)))
 DEFAULTS={
     "个人分析":("ownership","哪些工作是你亲自完成的？可以举一个最近的例子。","区分个人贡献、团队成果和待核实的能力。","分工|个人贡献|独立完成|本人负责"),
     "职业匹配":("constraints","你什么时候能到岗，可以连续实习多久？","决定岗位资格和可投范围。","到岗|出勤|实习时间|实习时长|实习周期|连续实习"),
@@ -23,23 +36,39 @@ class Inbox:
         self.public=deepcopy(list(previous or [])[-8:])
         self.solo=solo
         self.plan=None
+        self.time_prior = {}
         self.summaries={}
 
     def ask(self,role,key,question,reason):
         with self.lock:
             if not clean(question) or not clean(reason) or len(self.items)>=6:return
-            if key!="time" and re.search(r"每周|学习时间|准备几周|学习周期",question) and "time" in self.items:return
+            if key != "time" and asks_for_time(question):
+                return self.ensure_time()
             if any(m.get("key")==key for m in self.public):return
             if any(v["role"]==role and v["status"]=="open" for v in self.items.values()):return
             self.items.setdefault(key,dict(key=key,role=role,question=clean(question,150),
                                             reason=clean(reason,130),status="open"))
 
+    def ensure_time(self):
+        with self.lock:
+            prior = (self.plan or {}).get("budget") or self.time_prior
+            b = budget(self.goal+"\n"+self.shared(), prior)
+            question = time_question(b)
+            item = self.items.get("time")
+            if item and item["status"] == "open":
+                if question:
+                    item["question"] = question
+                else:
+                    item["status"] = "shared"
+            elif question and not item and not course_only(self.goal):
+                self.ask("学习规划","time",question,"用你的时间重算周计划，未回复时先按假设试算。")
+
     def before(self,role,task,history):
         if role=="学习规划" or (not self.solo and role=="个人分析" and re.search("实习|计划|学习|备考|入门",self.goal)):
             prior=latest(history)
-            b=budget(self.goal+"\n"+self.shared(),prior.get("budget") if prior else None)
-            if not {"weeks","weekly"}.issubset(b["confirmed"]) and not course_only(self.goal):
-                self.ask("学习规划","time",TIME,"用你的时间重算周计划，未回复时先按假设试算。")
+            if prior:
+                self.time_prior = prior.get("budget", {})
+            self.ensure_time()
 
     def observe(self,role,artifact,answer):
         if not isinstance(artifact,dict):return
@@ -48,6 +77,10 @@ class Inbox:
             if artifact.get("learning"):
                 self.plan=deepcopy(artifact["learning"])
                 self.refresh_time()
+        # Group work can continue with project-level evidence. Do not ask the
+        # user to prove ownership after every profile update.
+        if artifact.get("cooperative") and role=="个人分析":
+            return
         note=artifact.get("clarify")
         if isinstance(note,dict) and clean(note.get("question")) and clean(note.get("reason")):
             self.ask(role,role+"-ask",note["question"],note["reason"])
