@@ -11,6 +11,8 @@ from .cancellation import check_stop
 from .context_budget import brief_task, evidence
 from .advisors import instructions
 from .personal.grounding import recover
+from .segments import report_parts
+from .search_constraints import restrictions, constrain, field_audit, open_status
 
 RULES = json.loads(Path(__file__).with_name("search_sites.json").read_text(encoding="utf-8"))
 PRODUCTS = RULES["products"]
@@ -159,6 +161,12 @@ def make_plan(model, role, task, history, dispatch):
         max_queries=min(3,max_queries)
         data["查询上限"]=max_queries
         system+="本条要求新查网页。只围绕本轮问题给1到3条定向查询，不重复上一轮全部方向。"
+    scope = restrictions(role, task, dispatch, custom, RULES["groups"], domains)
+    if scope:
+        data["本次检索约束"] = scope
+        if scope["allowed_hosts"] is not None:
+            data["域名"] = scope["allowed_hosts"]
+        system += "只规划能满足本次检索约束的关键词，优先补齐缺失字段，网站由程序限定。"
     plan = model.ask_research("plan", instructions(role)+system, data)
     products = explicit or _products(plan.get("products"), prefix)
     if (prefix == "I" and not explicit and "I06" not in products and
@@ -254,7 +262,7 @@ def make_plan(model, role, task, history, dispatch):
     if not planned and re.search(r"请.{0,6}(?:联网|上网)|联网(?:搜索|查|核)", task) and not re.search(
             "不要联网|无需联网|不联网|禁止联网", task):
         raise ValueError("要求联网但没有生成有效的指定站点查询")
-    return products, planned
+    return products, constrain(planned, scope)
 
 
 def compile_query(entry, retry=False):
@@ -452,13 +460,27 @@ def run_research(model, role, task, history, dispatch, prompt):
         if extra:
             plan=(extra+plan)[:3]
             if "I03" not in products:products.append("I03")
+    scope = restrictions(role, task, dispatch, domains(getattr(model, "site_settings", {}).get(role, [])),
+                         RULES["groups"], domains)
+    # Reapply after probe expansion. Both initial and fallback queries use the restricted hosts.
+    if scope:
+        plan = constrain(plan, scope)
+        if not plan and scope["allowed_hosts"] is not None:
+            msg = "指定来源与允许范围没有可用查询，未扩大网站范围。"
+            return dict(answer=msg, artifact=dict(status="partial", unresolved=[msg], sources=[], findings=[],
+                        search_trace=dict(queries=[], selected=0, constraints=scope, stop=msg)))
     pages, trace = collect(model, ROLE[role], plan, ident)
+    if scope:
+        trace["constraints"] = scope
+        if scope["allowed_hosts"] is not None:
+            pages = [p for p in pages if allowed(p.get("url"), scope["allowed_hosts"])]
+            trace["selected"] = len(pages)
     if dispatch and dispatch.get("graph"):
         if not hasattr(model,"page_cache"):model.page_cache={}
         for p in pages:
             model.page_cache[p["fingerprint"]]=p["text"]
     trace["products"] = products
-    if plan and not pages:
+    if (plan or scope) and not pages:
         message = "指定网站未取得可核验的相关正文。"
         if any(x["error"] for x in trace["queries"]):
             message += "部分检索请求失败，请检查调用记录。"
@@ -471,7 +493,7 @@ def run_research(model, role, task, history, dispatch, prompt):
 不要在 answer 列举岗位、案例、链接、来源编号或引文。具体案例只填 findings，程序会逐条验证后按产出项自动生成证据表。
 artifact 为 {"status":"done 或 partial 或 blocked","findings":[{"product":"产出编号","statement":"一条具体判断","quote":"一条来源正文中逐字连续短引文","evidence_refs":["对应来源ID"],"state":"supported"}],"unresolved":[],"changes":[],"resolves":[]}。
 凡是用于回答的网页必须有可逐字定位的短引文。每条 statement 用不超过65字写清企业、岗位或产品、具体工作或限制。
-每条只核一个事实，引文截取能支持这条事实的连续15到80字，不省略不改写标点。按问题分配6至9条，兼顾不同雇主和来源组。
+每条只核一个事实，引文截取能支持这条事实的连续15到80字，不省略不改写标点。按问题分配判断，兼顾不同雇主和来源组，每批最多4条。
 每条判断只能包含该条短引文直接支持的内容，尤其是学历、年限、数字、工具和限制。不可把同页其他段落的事实并入这条。
 按判断实际内容填写 product，不能照抄来源的检索目标。概述不可用定向查询声称某技能普遍或占多数，不能由岗位数推出行业供给。
 每条判断必填 product，严格使用本轮的三位产出编号。产出编号只填在 product 字段，绝非岗位编号。按网页标题和地点识别职位，不能按编号拆成多个岗位。
@@ -505,11 +527,14 @@ artifact 为 {"status":"done 或 partial 或 blocked","findings":[{"product":"�
     from .capabilities import share
     share(payload,history)
     system+="\\n每条岗位判断只陈述一个由引文覆盖的条件。将加分项、必备条件、职责、模型名分条引用。至少一种工具不可说成某个工具必需。群聊只说最有用的发现，关联上游经验。其他顾问的证据若确实影响决策，可提一个有判断编号和具体问题的跨角色补查请求。"
-    value = model.ask_research("report", system, payload)
-    return validate_report(value, products, pages, trace, history, dispatch)
+    if scope:
+        payload["检索验收条件"] = scope
+        system += "逐页核对必需字段。发布日期或投递按钮不能证明仍在招聘。只对同一页面的明确原文下结论。"
+    value = report_parts(model, system, payload, trace)
+    return validate_report(value, products, pages, trace, history, dispatch, role=role, task=task)
 
 
-def validate_report(value, products, pages, trace, history, dispatch):
+def validate_report(value, products, pages, trace, history, dispatch, *, role=None, task=""):
     sources = citation_sources(pages, history)
     refs = {p["id"] for p in pages}
     reports = {p["id"] for p in pages if p.get("product") == "I06"}
@@ -548,6 +573,10 @@ def validate_report(value, products, pages, trace, history, dispatch):
         if not product and products:
             f["state"] = "tentative"
             unassigned.append(_no_links(f["statement"])[:140])
+        if (trace.get("constraints") and re.search("在招|正在招聘|可投递|开放申请|招聘中", f["statement"])
+                and (open_status(f["quote"]) != "open"
+                     or any(open_status(sources[x]["text"]) == "closed" for x in direct))):
+            f["state"] = "tentative"
         if product == "I06" and not reports.intersection(direct):
             f["state"] = "tentative"
         valid.append(dict(product=product,
@@ -562,6 +591,11 @@ def validate_report(value, products, pages, trace, history, dispatch):
         artifact[key] = [_no_links(x) for x in items if isinstance(x, str)] if isinstance(items, list) else []
     if artifact.get("status") not in ("done", "partial", "blocked"):
         artifact["status"] = "partial"
+    gaps = field_audit(pages, valid, trace)
+    if gaps:
+        artifact["unresolved"] = gaps + artifact["unresolved"]
+        artifact["status"] = "partial"
+        answer = gaps[0]
     if unassigned:
         artifact["unresolved"].append(f"{len(unassigned)} 条判断未对应本轮产出，已列为待核。")
         artifact["status"] = "partial"

@@ -108,5 +108,15 @@ def workflow_ask(model, stage, system, data, smaller):
         from .advisors import instructions
         system = instructions("学习规划") + system
     if hasattr(model, "ask_bounded"):
+        if stage == "path.design" and data.get("调度指令", {}).get("intent") in ("draft_path", "new_plan", "compare_paths"):
+            from .segments import plan_parts
+            ident = data["调度指令"].get("id")
+            saved = getattr(model, "_plan_checkpoint", None)
+            if not isinstance(saved, dict) or saved.get("key") != (ident, data):
+                saved = {"key":(ident, data)}
+                if ident and hasattr(model, "__dict__"):
+                    model._plan_checkpoint = saved
+            return plan_parts(lambda prompt, full, short: model.ask_bounded(stage, prompt, full, short),
+                              system, data, smaller, saved)
         return model.ask_bounded(stage, system, data, smaller)
     return model.ask(system, data)

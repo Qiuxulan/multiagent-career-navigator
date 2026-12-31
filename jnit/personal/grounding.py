@@ -131,3 +131,75 @@ def prior_claims(claims, dispatch, history, task):
     def score(c):
         return (c['id'] in refs or c['source'] in refs,len(words.intersection(tokens(c['fact']))))
     return sorted(active,key=score,reverse=True)[:8]
+
+
+# A literal technical term supports a topic in the material, never authorship or mastery.
+_TOPIC = re.compile(
+    r"\b(?:sql|python|java|spark|hive|pandas|etl|mysql|redis|fastapi|docker|rag|"
+    r"row_number|dense_rank|group by|left join|select|pytest|pytorch)\b|"
+    r"窗口函数|查询工具|数据契约|数据清洗|数据分析|数据开发|数据采集|去重|"
+    r"指标口径|数据仓库|可视化|机器学习|检索增强|模型训练|单元测试|推荐系统",
+    re.I | re.ASCII,
+)
+
+
+def material_observations(ranked, sources):
+    """Preserve the inference. Add at most one narrower quoted observation per kind."""
+    found = {}
+    for c in ranked:
+        src = sources.get(c.get("source"), {})
+        kind = src.get("category")
+        if (kind not in ("project", "course") or kind in found
+                or src.get("kind") != "local_file" or src.get("reference_only")
+                or c.get("status") != "inferred" or c.get("scope") not in ("project", "exposure")
+                or c.get("basis") not in ("material", "course_assumption", "project_assumption")
+                or provenance(src, c) in ("参考资料", "材料自述", "简历自述", "团队分工")):
+            continue
+        quote = c.get("quote")
+        if not isinstance(quote, str) or len(quote.strip()) < 4 or quote not in src.get("text", ""):
+            continue
+        topics = list(dict.fromkeys(m.group() for m in _TOPIC.finditer(quote)))[:3]
+        if not topics:
+            continue
+        label = "课程材料" if kind == "course" else "项目材料"
+        found[kind] = dict(source=c["source"], quote=quote, status="supported", basis="material",
+                           dimension="知识" if kind == "course" else "项目经历",
+                           scope="exposure" if kind == "course" else "project",
+                           fact=label+"中提到“"+"、".join(topics)+"”，可据此安排技能验证。",
+                           limitation="只确认原文出现的主题，个人分工和掌握程度需另行核验。")
+    return list(found.values())
+
+
+def structural_observations(sources, task):
+    """Read only exact syntax from already selected windows when no usable fact survived."""
+    if not re.search(r"SQL|数据|开发|代码|编程|实现|工程|算法|清洗|Python|项目", task, re.I):
+        return []
+    found = {}
+    for ident, src in sources.items():
+        kind = src.get("category")
+        if (kind not in ("project", "course") or src.get("kind") != "local_file"
+                or src.get("reference_only") or provenance(src, {}) in ("参考资料", "简历自述")
+                or kind in found):
+            continue
+        name = str(src.get("path","")).lower()
+        for line in src.get("text","").splitlines():
+            quote = line.strip()
+            if not 8 <= len(quote) <= 150:
+                continue
+            signature = re.fullmatch(r"(?:async\s+)?def\s+([a-zA-Z]\w{1,60})\([^()]*\)(?:\s*->\s*[^:]+)?:", quote)
+            window = re.match(r"(row_number|dense_rank|rank|lag|lead)\s*\(\s*\)",quote,re.I)
+            if signature and name.endswith(".py"):
+                fact = f"包含 Python 函数 {signature[1]} 的定义"
+            elif window and re.search("SQL|数据|清洗|开发",task,re.I):
+                fact = f"列出了 SQL 窗口函数 {window[1]} 的写法"
+            elif re.match(r"select\s+(?:distinct\s+)?[\w*.]+(?:\s*,|\s+from\b)",quote,re.I):
+                fact = "包含 SQL 查询语句片段"
+            else:
+                continue
+            found[kind] = dict(source=ident, quote=quote, status="supported", basis="material",
+                               dimension="知识" if kind=="course" else "项目经历",
+                               scope="exposure" if kind=="course" else "project",
+                               fact=("课程材料" if kind=="course" else "项目材料")+fact+"。",
+                               limitation="仅证明原文中的写法，不证明运行结果、作者身份或熟练程度。")
+            break
+    return list(found.values())

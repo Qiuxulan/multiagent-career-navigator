@@ -227,6 +227,10 @@ class Model:
                                    messages=[{"role": "system", "content": retry_system},
                                              payload["messages"][1]])
                 elif research:
+                    # Only this failed unit is retried. Other validated batches remain untouched.
+                    hint = ("仅返回1至2个合规查询，保持指定站点约束。" if research == "plan"
+                            else "仅返回本批最关键的两条判断、对应逐字引文、来源编号和一句摘要。")
+                    payload["messages"][0]["content"] = system + "\n上次返回不完整，保留 JSON 结构。" + hint
                     payload["max_tokens"] = 1600 if research == "plan" else 5600
                 elif not stage:
                     payload["max_tokens"] = 4000

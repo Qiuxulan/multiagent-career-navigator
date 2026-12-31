@@ -62,7 +62,8 @@ def restore(c, channel, model, previous, result):
                 t["intent"],
                 " ".join(t["question"].casefold().split()),
                 tuple(sorted(t["basis_refs"])),
-            )
+            ) + ((tuple((k,repr(t["search_constraints"][k])) for k in sorted(t["search_constraints"])),)
+                 if t.get("search_constraints") else ())
         )
     if channel:
         channel.restore_public(old)

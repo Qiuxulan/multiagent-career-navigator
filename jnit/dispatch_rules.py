@@ -98,6 +98,8 @@ def dispatch_prompt(task):
     role,condition,instruction,output=SCENARIOS[intent]
     if task.get("cooperative"):
         return ("\n"+instruction+" 交付"+output+"。只有发现需要帮助的具体问题才附一项 dispatch_proposals，"
+                '补查岗位时可附 search_constraints 对象，例如 {"source_type":"company_official","required_fields":["投递状态","Python要求"]}。'
+                '仅明确指定官网时用 company_official。行业可用 enterprise_disclosure 或 official_statistics。'
                 '格式 [{"intent":"允许的动作","question":"需要查什么","reason":"结论会怎样变","basis_refs":["依据编号"],"trigger":"new_finding"}]，否则填空数组。')
     return ('\n本轮是调度任务 '+task['id']+'，动作 '+intent+'。触发前提：'+condition+'。\n'
             +instruction+'\n本轮交付要求：'+output+'。处理完当前问题再提出后续任务，不要重复建立完整初始报告。\n'

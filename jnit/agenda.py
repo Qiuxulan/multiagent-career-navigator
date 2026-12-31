@@ -78,6 +78,9 @@ class Agenda(Coordinator):
                 )
                 and t["status"] not in ("failed", "replaced")
                 and not t.get("issue")
+                and (t["status"] != "pending" or t.get("search_constraints", {}) ==
+                     proposal.get("search_constraints", {k:proposal[k] for k in
+                         ("source_type","required_fields","allowed_hosts") if k in proposal}))
             ),
             None,
         )

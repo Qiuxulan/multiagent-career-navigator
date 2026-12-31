@@ -147,6 +147,8 @@ macOS 或 Linux 可以用 `python3 -m venv .venv`，将后续 Python 路径换�
 
 ## 6. 开发验收
 
+参见 [P0 验收说明](docs/P0验收说明.md)。长材料和网页报告分批核验，缺失字段单独修补。官网补查会限制来源，个人材料的技术事实和本人贡献分开记录。
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -p "test_*.py"
 node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thread.test.mjs

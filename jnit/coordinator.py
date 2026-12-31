@@ -64,11 +64,26 @@ class Coordinator:
             return reject('前置任务不存在')
         # New evidence allows a real revisit. Repeating the same work on the same basis does not.
         fingerprint=(intent,' '.join(question.casefold().split()),tuple(sorted(basis)))
+        limits = None
+        if SCENARIOS[intent][0] in ("职业匹配","行业分析"):
+            keys = ("source_type","required_fields","allowed_hosts")
+            limits = proposal.get("search_constraints",{k:proposal[k] for k in keys if k in proposal})
+            if not isinstance(limits,dict) or set(limits)-set(keys):
+                return reject("无效的检索范围")
+            if limits:
+                from .site_search import domains, RULES
+                from .search_constraints import restrictions
+                try:
+                    restrictions(SCENARIOS[intent][0],question,{"search_constraints":limits},[],RULES["groups"],domains)
+                except ValueError:
+                    return reject("无效的来源或证据字段")
+                fingerprint += (tuple((k,repr(limits[k])) for k in sorted(limits)),)
         if fingerprint in self.seen:return reject('同一依据下的重复任务')
         ident='D'+hashlib.sha256(repr(fingerprint).encode()).hexdigest()[:12]
         task=dict(id=ident,role=SCENARIOS[intent][0],intent=intent,question=question.strip()[:1600],
                   reason=reason.strip()[:800],trigger=trigger,basis_refs=basis,depends_on=deps,
                   expected_output=SCENARIOS[intent][3],priority=TRIGGERS[trigger],status='pending',origin=origin)
+        if limits:task['search_constraints']=deepcopy(limits)
         self.tasks[ident]=task;self.seen.add(fingerprint)
         return task
 
