@@ -296,6 +296,12 @@
                   <div class="composer-meta">
                     <select class="mode-pill" id="mode-label" aria-label="在群聊中指定下一位顾问"><option value="">@ 顾问</option><option value="个人分析">@个人分析</option><option value="职业匹配">@职业匹配</option><option value="行业分析">@行业分析</option><option value="学习规划">@学习规划</option></select>
                     <select id="pace" aria-label="合议节奏" title="默认在首次合议前留 8 秒，输入时延长至 20 秒"><option value="guided">留时间插话</option><option value="confirm">等我确认</option><option value="auto">自动完成</option></select>
+                    <label class="router-choice" id="router-control" title="仅用于群聊补充和追问，关闭后按规则分派。顾问照常调用模型。">
+                      <input id="intent-router" type="checkbox" role="switch" checked aria-label="模型辅助意图识别" aria-describedby="router-help">
+                      <span aria-hidden="true" class="router-track"></span>
+                      <span id="router-label">模型识别</span>
+                      <span class="sr-only" id="router-help">对下一条群聊补充或追问生效。关闭后按规则分派，不改变顾问的思考强度。</span>
+                    </label>
                     <span id="solo-name" class="mode-pill" hidden></span>
                     <span class="keyboard-hint">Enter 换行 · 核对资料后点击“开始分析”</span>
                   </div>

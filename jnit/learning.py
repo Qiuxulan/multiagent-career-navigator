@@ -43,6 +43,8 @@ def budget(goal, previous=None):
     goal="\n".join(re.sub(r"(\d+|[一二三四五六七八九十两]+)个月",
           lambda m:f'{number(m[1])*4:g}周',part) if re.search("准备|学习|计划|调整|改成|复习",part)
           and not re.search("连续实习|到岗|出勤|实习时长",part) else part for part in goal.splitlines())
+    # An ordinal in a question about the schedule is not a new total duration.
+    goal=re.sub(r"第\s*(?:\d+|[一二三四五六七八九十两]+)\s*(?:个)?(?:星期|周)", "该周",goal)
     confirmed=set(previous.get('confirmed',[]))
     num=r"(\d+(?:\.\d+)?|[一二三四五六七八九十两]{1,3})"
     # Compact weekly availability, excluding statements which explicitly give a total.
@@ -123,6 +125,13 @@ def inputs(history,dispatch,task,reviewing=False):
                                   provenance=c.get("provenance"),quote=str(c.get("quote",""))[:125])
                                 for t in personal_turns for c in t.get('personal',{}).get('claims',[])
                                 if c.get("status") not in ("stale","superseded")),600 if reduced else 1300)
+        if "_study" in h:
+            data["文件前提"]=h["_study"]["notes"]
+            if any(c["type"]=="group_probe" for c in h["_study"]["calculations"]):
+                data["本次练习限定"]="唯一必做数据是 S2 的两列合成表，只有 category 和 amount，严禁加入年份、其他字段、因果问答、文件中原有数据范围和真实接口固定回答。只用本地 SQL/CSV 对照，复用项目中的可核对查询思路。真实接口、真库和对话检查均为后续可选扩展。"
+            data["实际表头"]=[c["columns"] for c in h["_study"]["calculations"] if "columns" in c]
+            data["个人佐证"]=[dict(id=c["id"],fact=c["fact"],quote=c["quote"][:115 if reduced else 210],
+                                 state=c["status"],provenance=c["provenance"]) for c in h["_witness"]["claims"]]
         old=latest(history)
         if old:
             data["上次方案"]=snapshot(old)
@@ -168,9 +177,10 @@ def normalize(raw, data, limits):
                 raise ValueError("任务估时必须包含四项非负时数")
             mins=[round(h*60) for h in hh]
             if not sum(mins):continue
-            body={k:clean(item.get(k)) for k in ["name","output","gate","fail"]}
+            limit=1200 if "文件前提" in data else 160
+            body={k:clean(item.get(k),limit) for k in ["name","output","gate","fail"]}
             if not all(body.values()):raise ValueError("学习任务缺少交付或验收条件")
-            result.append(dict(**body,id=prefix+str(len(result)+1),minutes=mins,refs=refs(item),basis=clean(item.get("basis"),90)))
+            result.append(dict(**body,id=prefix+str(len(result)+1),minutes=mins,refs=refs(item),basis=clean(item.get("basis"),limit if "文件前提" in data else 90)))
         return result
     common=tasks(raw.get("shared",[]),"T")
     routes=[]
@@ -213,11 +223,17 @@ def render(plan,compare=False):
     lines.append(f'{b["weeks"]} 周 × 每周 {b["weekly"]:g} 小时，预算 {b["available"]:g} 小时，返工缓冲 {b["reserve"]:g}%。'+
                  (f'{assumed}为试算假设。' if assumed else "采用用户条件。"))
     lines.append("任务估时按分钟合计，返工缓冲向上取整到小时。资源标称时长单列，避免与练习重复计入。")
+    if "reserve_minutes" in b:
+        lines[-2:]=[f'周期 {b["weeks"]} 周，每周 {b["weekly"]:g} 小时，其中机动 {b["reserve_minutes"]} 分钟。'+
+                    (f'{assumed}为试算假设。' if assumed else "采用用户条件。"),"任务时间按分钟汇总。"]
     if len(plan["routes"])>1:
         common=sum(sum(t["minutes"]) for t in plan["shared"] if t["id"] not in passed(plan))
         union=common+sum(sum(t["minutes"]) for o in plan["routes"] for t in o["tasks"] if t["id"] not in passed(plan))
         lines.append(f'共同基础 {common/60:g} 小时，各做一次且共用基础预计 {union/60+ceil(union*b["reserve"]/6000):g} 小时（含缓冲）。')
     for o in plan["routes"]:
+        if "reserve_minutes" in b:
+            lines.append("风险与应对　"+o["risk"])
+            continue
         low,high=[round(n+ceil(n*b["reserve"]/100),1) for n in (o["cost"]["net_minutes"]*k/60 for k in (0.8,1.2))]
         lines.append(f'- {o["name"]}　{" → ".join(t["name"] for t in o["tasks"])}。瓶颈　{o["risk"]} 净工时上下浮动 20% 时，含缓冲约 {low:g}–{high:g} 小时。')
     if compare:
@@ -294,11 +310,13 @@ def check_work(model,plan,data,short):
         c=claims.get(str(item.get("ref")),{})
         quote=recover(c.get("quote",""),item.get('quote')) or ""
         valid=len(quote)>=5 and personal_proof(c)
+        if data.get("独立复验"):
+            valid=valid and bool(re.search("实测|实收结果|实际输出|测试结果|实际结果|复现结果|运行结果|核对记录|测试通过|复验记录|tests? passed",c.get("quote",""),re.I))
         state=item.get("verdict")
         if not valid or state not in ("材料通过","需返工"):
             state="待验证"
         checks.append(dict(task=task['id'],verdict=state,reason=(clean(item.get('reason')) if valid else "未匹配到可归属本人的原文") or "缺少独立证据",
-                           next=clean(item.get("next")) or task["gate"],ref=c.get('id'),quote=quote if valid else ""))
+                           next=clean(item.get("next"),1200 if data.get("独立复验") else 160) or task["gate"],ref=c.get('id'),quote=quote if valid else ""))
     plan["reviews"]=checks
     plan["changes"]=[f"作品复验 · {len(passed(plan))} 项材料通过，其余任务保留在待办中。","材料通过只表示有对应的文档或记录，未实际运行上传的代码。"]
     plan.update(reprice(plan,plan["budget"]))
@@ -314,7 +332,7 @@ def want_review(text, *, standalone=False):
 
 def course_only(task):
     return bool(re.search(r"找课|只.{0,5}(?:课程|资源|教程)|(?:搜索|搜集|推荐|查找|找).{0,12}(?:课程|教程|学习资源)",task)
-                and not re.search("同时|学习计划|学习路线|项目计划|怎么安排|工时|实践项目",task))
+                and not re.search(r"同时|学习计划|学习路线|项目计划|怎么安排|工时|实践项目|按周|每周|每星期|重排|规划|排期|验收|面试作品|机动|安排到|阶段任务",task))
 
 
 def course_reply(model,data,short,online):
@@ -341,9 +359,16 @@ def learning(model,task,history,dispatch):
     share=history.get('补充条件','')
     statement=goal+'\n'+share
     limits=budget(statement,old.get("budget") if old else None)
-    review=intent=="review_work" or (not dispatch and want_review(task, standalone=True))
+    solo="_study" in history
+    if solo:
+        from .solo_schedule import limits_for, guidance, fit
+        limits=limits_for(statement,old.get("budget") if old else None)
+    review=intent=="review_work" or (not dispatch and want_review(task, standalone=not solo))
+    if solo and not old and re.search(r"安排|规划|计划",task) and not re.search("帮我验收|已完成|复验我的",task):
+        review=False
     data,short=inputs(history,dispatch,task,reviewing=review)
     for ctx in (data,short):
+        if solo and review:ctx["独立复验"]=True
         ctx["补充条件"]=share
         ctx["本次预算"]=limits
         ctx["可用站点组"]=["开发文档","课程与教程","实践示例"]
@@ -354,6 +379,8 @@ def learning(model,task,history,dispatch):
     stage=dispatch["id"] if dispatch else "single"
     reuse=old and (intent in ("draft_path","finalize_plan","review_work","revise_path")
             or (not dispatch and (review or re.search("改期|缩短|每周改|只剩|重排|延期|时间改|还需|还剩|剩余|周报",task))))
+    if solo and old and not review and not passed(old) and not re.search("周报|已用|还需|剩余",task):
+        reuse=False
     clarification=None
     if intent=="apply_scope":
         plan=reprice(dispatch["scope_plan"],limits)
@@ -365,8 +392,22 @@ def learning(model,task,history,dispatch):
         if old["budget"]!=limits:
             plan["changes"].append(f'更新预算 {old["budget"]["available"]}h → {limits["available"]}h，保留已完成任务的依据。')
     else:
-        raw=workflow_ask(model,"path.design",DESIGN,data,short)
+        instructions=guidance(limits) if solo and not compare else DESIGN
+        raw=workflow_ask(model,"path.design",instructions,data,short)
         plan=normalize(raw,data,limits)
+        if solo:
+            expected=min(limits["weeks"],6)
+            if not compare and (len(selected(plan))!=expected or len(plan["routes"])!=1):
+                for ctx in (data,short):
+                    ctx["超时草案"]=snapshot(plan)
+                raw=workflow_ask(model,"path.design",instructions+f"草案任务数量有误，请只保留 {expected} 个依次执行的核心任务，shared 为空。",data,short)
+                plan=normalize(raw,data,limits)
+            if not compare:
+                from .solo_schedule import allocate
+                allocate(plan)
+            items=raw.get("deferred",[])
+            plan["deferred"]=[clean(x) for x in items if isinstance(x,str) and x.strip()][:6] if isinstance(items,list) else []
+            if old:plan["changes"]=[f'已按新目标重新安排。可用时间从 {old["budget"]["available"]:g} 小时调整为 {limits["available"]:g} 小时。']
         clarification=raw.get("clarify")
     if review:
         if not old:
@@ -405,6 +446,9 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
             if v['verdict']!='材料通过':
                 for t in selected(plan):
                     if t['id']==v['task']: t['fail']=v['next']
+    if solo:
+        plan["free"]=bool(re.search("不花钱|零付费|零预算|不想花钱|免费|不付费|0元|不买课",statement) or (old or {}).get("free"))
+        fit(plan)
     sources=[];trace=None
     need=not compare and not review and online
     scope=getattr(model,'site_settings',{}).get('学习规划',[])
@@ -412,7 +456,19 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
         plan.update(resources=[],resource_sources=[],requested=False)
     if need and not plan.get("requested"):
         plan["requested"]=True
-        rows,sources,trace=find_resources(model,plan["queries"],stage)
+        try:
+            rows,manuals=[],[]
+            if solo:
+                from .study_reference import manual_lookup
+                rows,sources,trace=manual_lookup(model,plan)
+                manuals=trace["queries"]
+            if not rows:
+                rows,sources,trace=find_resources(model,plan["queries"],stage)
+                if manuals:trace["queries"]=manuals+trace.get("queries",[])
+        except (TimeoutError,RuntimeError,ValueError,OSError):
+            if not solo:raise
+            rows,sources=[],[]
+            plan["requested"]=False
         plan['resources']=rows
         plan['resource_sources']=sources
         plan['scope']=scope

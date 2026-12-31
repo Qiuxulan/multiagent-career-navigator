@@ -23,16 +23,18 @@ def invoke(model, role, task, history, personal=None, dispatch=None):
     if role not in ROLES:
         raise ValueError("未知角色：" + role)
     if role == "个人分析" and personal is not None:
-        return personal.analyze(model, task, history)
+        reply=personal.analyze(model, task, history)
+        if history.get("_independent") and not dispatch and hasattr(model,"ask_bounded"):
+            from .independent import profile
+            return profile(model,task,personal,reply)
+        return reply
     if role == "学习规划" and (dispatch or {}).get("intent")!="audit_plan":
         from .learning import learning,course_only
-        if not dispatch and not course_only(task) and personal and getattr(personal,"resources",[]):
-            evidence = personal.analyze(model, "仅核查个人作品、本人贡献和测试输出，用于学习诊断与复验。"+task, history)
-            history = dict(history,已有发言=history.get("已有发言",[])+[
-                dict(role="个人分析",answer=evidence.answer,personal=evidence.personal,artifact=evidence.artifact)])
-            reply=learning(model,task,history,dispatch)
-            reply.personal=evidence.personal
-            return reply
+        if not dispatch and history.get("_independent") and not course_only(task) and personal:
+            from .independent import study_input,study_product
+            ev,witness=study_input(personal,task)
+            reply=learning(model,task,dict(history,_study=ev,_witness=witness),dispatch)
+            return study_product(reply,ev,witness)
         return learning(model,task,history,dispatch)
     if dispatch and dispatch["intent"] in ("audit_plan","audit_fit","audit_recommendation","finalize_recommendation","revise_candidates"):
         from .team import review
@@ -50,6 +52,9 @@ def invoke(model, role, task, history, personal=None, dispatch=None):
     if dispatch:
         prompt += dispatch_prompt(dispatch)
     research = role in ("职业匹配", "行业分析")
+    if research and not dispatch and history.get("_independent") and hasattr(model,"ask_bounded"):
+        from .market import standalone
+        return standalone(model,role,task,history)
     if research:
         from .site_search import run_research
         value = run_research(model, role, task, history, dispatch, prompt)

@@ -24,6 +24,28 @@ def mask_contacts(s):
 
 
 class Model:
+    reasoning_effort = "high"
+
+    def _thinking(self, payload, event, workflow=None):
+        """Reserve reasoning space separately from the existing JSON budget."""
+        if not payload["model"].lower().startswith("deepseek"):
+            return payload
+        high = self.reasoning_effort in ("medium", "high")
+        request = dict(payload, thinking={"type": "enabled" if high else "disabled"})
+        event.update(model=payload["model"], reasoning_effort=self.reasoning_effort)
+        if high:
+            request.pop("temperature", None)
+            request["reasoning_effort"] = self.reasoning_effort
+            event["documented_effort"] = "high"
+            if "max_tokens" in payload:
+                # Long evidence reviews may consume the entire short JSON ceiling in reasoning.
+                reserve = {"intent.route": 2048, "research.report": 12288}.get(workflow, 4096)
+                request["max_tokens"] += reserve
+                event.update(output_budget=payload["max_tokens"], reasoning_reserve=reserve)
+        if "max_tokens" in request:
+            event["max_tokens"] = request["max_tokens"]
+        return request
+
     def __init__(self):
         root = Path(__file__).resolve().parents[1]
         config = {**dotenv_values(root / ".env"), **os.environ}
@@ -31,6 +53,9 @@ class Model:
         self.name = config.get("JNIT_LLM_MODEL") or "deepseek-flash"
         self.url = (config.get("JNIT_LLM_BASE_URL") or "https://api.deepseek.com/v1").rstrip("/")
         self.intent_router = str(config.get("JNIT_INTENT_ROUTER","1")).lower() not in ("0","off","false")
+        self.reasoning_effort = str(config.get("JNIT_REASONING_EFFORT") or "high").strip().lower()
+        if self.reasoning_effort not in ("medium", "high", "disabled"):
+            self.reasoning_effort = "high"
         self.calls = []
         if not self.key:
             raise ValueError("请在 .env 或环境变量中设置 JNIT_LLM_API_KEY")
@@ -43,11 +68,11 @@ class Model:
             check_stop()
             response = requests.post(self.url + "/chat/completions",
                 headers={"Authorization": "Bearer " + self.key},
-                json={"model": "deepseek-flash", "thinking": {"type": "disabled"},
+                json=self._thinking({"model": "deepseek-flash",
                       "tools": [{"type": "deepseek_web_search"}, {"type": "deepseek_read_url"}],
                       "messages": [{"role": "system", "content": "围绕公开关键词联网检索。优先给出相关原始来源，不要补写未找到的事实。"},
-                                   {"role": "user", "content": "请搜索并概括近期可核查的公开资料：" + query}]},
-                timeout=(4, 15) if workflow=="intent.route" else (10, 90))
+                                   {"role": "user", "content": "请搜索并概括近期可核查的公开资料：" + query}]}, event),
+                timeout=(10, 120))
             event["http_status"] = response.status_code
             response.raise_for_status()
             body = response.json()
@@ -143,12 +168,10 @@ class Model:
         if research:
             payload.update(temperature=0, max_tokens=1000 if research == 'plan' else 4600)
         if workflow:
-            cap = 650 if workflow.startswith(("council.","forum.")) else {"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
+            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
-                   "peer.inspect":850, "peer.resolve":800, "dispatch.choose": 400, "dispatch.replenish": 1600}[workflow]
+                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600}[workflow]
             payload.update(temperature=0, max_tokens=cap)
-        if (stage or research or workflow) and self.name.lower().startswith('deepseek'):
-            payload["thinking"] = {"type": "disabled"}
         for attempt in range(2):
             if stage or workflow or research:
                 payload["messages"][1]["content"]=mask_contacts(payload["messages"][1]["content"])
@@ -161,13 +184,14 @@ class Model:
             if stage:
                 event.update(stage='personal.'+stage, max_tokens=payload['max_tokens'],
                              input_chars=sum(len(m['content']) for m in payload['messages']))
+            request_body = self._thinking(payload, event, event.get("stage"))
             self.calls.append(event)
             start = time.monotonic()
             try:
                 check_stop()
-                response = requests.post(self.url + "/chat/completions", json=payload,
+                response = requests.post(self.url + "/chat/completions", json=request_body,
                                          headers={"Authorization": "Bearer " + self.key},
-                                         timeout=(4, 15) if workflow=="intent.route" else (10, 90))
+                                         timeout=(4, 30) if workflow=="intent.route" else (10, 150))
                 event["http_status"] = response.status_code
                 if not response.ok:
                     if response.status_code in (401, 402, 403, 429):
@@ -176,12 +200,19 @@ class Model:
                 try:
                     body = response.json()
                     event["usage"] = body.get("usage") or {}
+                    event["response_model"] = body.get("model", self.name)
+                    # Usage includes reasoning. Never persist the reasoning text.
+                    event["reasoning_tokens"] = (event["usage"].get("completion_tokens_details") or {}).get("reasoning_tokens")
                     choice = body["choices"][0]
                     event["finish_reason"] = choice.get("finish_reason")
                     value = json.loads(choice["message"]["content"])
                     valid = isinstance(value, dict) and choice.get("finish_reason") != "length"
                     if valid and workflow:
                         valid = choice.get("finish_reason") == "stop"
+                        if workflow in ("market.jobs","market.sector"):
+                            valid = valid and isinstance(value.get("items"),list)
+                        if workflow == "solo.profile":
+                            valid = valid and all(isinstance(value.get(k),list) and value[k] for k in ("projects","skills","resume","interview"))
                         if workflow == "path.design":
                             valid = valid and isinstance(value.get("routes"), list) and bool(value["routes"])
                         if workflow == "path.resources":
@@ -234,8 +265,12 @@ class Model:
                     payload["max_tokens"] = 1600 if research == "plan" else 5600
                 elif not stage:
                     payload["max_tokens"] = 4000
-            except requests.RequestException:
+            except requests.RequestException as exc:
                 event["error"] = "network_error"
+                event["error_type"]=type(exc).__name__
+                if workflow and workflow.startswith("market.") and attempt==0:
+                    time.sleep(0.7)
+                    continue
                 raise RuntimeError("无法连接模型服务，请检查网络和配置") from None
             finally:
                 event["seconds"] = round(time.monotonic() - start, 3)

@@ -246,6 +246,11 @@ def publish(turn, ledger=None):
                                              artifact={"status":"partial","unresolved":["暂不采用本轮结论，需复核原记录。"]}))
 
     art=ledger or turn.get("artifact") or {}
+    if art.get("independent"):
+        doc=art["independent"]
+        turn["chat_text"]=(doc["lead"].rstrip("。")+"。"+doc["next"])[:410]
+        turn["message"].update(summary=doc["lead"][:175] or doc["title"],title=doc["title"])
+        return
     if art.get("cooperative"):
         text=clean(art.get("speaker_text"))
         import re
@@ -308,6 +313,9 @@ def assemble(result):
                        sources=list(sources.values()),changes=strings([c for m in history for c in m["changes"]]),
                        limitations=strings([v for m in history for v in m["limitations"]]),
                        reviews=[dict(turn=m["turn"],summary=m["summary"]) for m in owned if m["intent"].startswith("audit_")])
+        if result.get("mode")=="single":
+            doc=next((t["artifact"]["independent"] for t in reversed(result["turns"]) if t["role"]==role and t.get("artifact",{}).get("independent")),None)
+            if doc:section["independent"]=doc
         sections.append(section)
     # Include a compact read-only archive for references omitted from the current cards.
     displayed={f["id"] for s in sections for f in s["findings"]}

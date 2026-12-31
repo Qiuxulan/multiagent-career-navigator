@@ -515,6 +515,7 @@ function renderAdvisorNode(turn, key, { onOpenTurnMessage }) {
 
   if (m) {
     const fileBtn = document.createElement('button');
+    const doc = turn.artifact?.independent;
     fileBtn.type = 'button';
     fileBtn.className = 'turn-file';
     const findingsCount = Array.isArray(m.findings) ? m.findings.length : 0;
@@ -525,7 +526,15 @@ function renderAdvisorNode(turn, key, { onOpenTurnMessage }) {
       `<span class="turn-file-meta"><span class="turn-file-title"><strong>${esc(m.title)}</strong><span class="turn-status-tag" data-state="${esc(m.status)}">${esc(statusText)}</span></span>` +
       `<small>${findingsCount} 项判断${sourcesCount ? ` · ${sourcesCount} 个公开来源` : ''}${m.limitations?.length ? ` · ${m.limitations.length} 条待核项` : ''}</small></span>` +
       `<span class="turn-file-arrow">${iconSvg('arrow', 'icon icon-sm')}</span>`;
-    fileBtn.addEventListener('click', () => onOpenTurnMessage?.(m));
+    if (doc) {
+      fileBtn.querySelector('small').textContent = doc.code === 'J01'
+        ? doc.jobs.length+' 个岗位 · '+doc.matrix.length+' 项技能'
+        : doc.code === 'I01' ? doc.registry.length+' 份来源 · '+doc.assessments.length+' 项判断'
+        : (doc.code === 'P01'
+        ? doc.projects.length+' 个项目 · '+doc.skills.length+' 项能力'
+        : doc.schedule.length+' 周 · '+doc.tasks.length+' 项交付')+' · '+doc.evidence.stats.selected+' 份材料';
+    }
+    fileBtn.addEventListener('click', () => onOpenTurnMessage?.(doc ? {...m,independent:doc} : m));
     card.append(fileBtn);
   }
 

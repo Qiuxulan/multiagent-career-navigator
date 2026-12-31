@@ -70,7 +70,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual([c["finish_reason"] for c in m.calls],["length","stop"])
         self.assertGreater(m.calls[0]["input_chars"],m.calls[1]["input_chars"])
         for c in post.call_args_list:
-            self.assertEqual(c.kwargs["json"]["thinking"], {"type":"disabled"})
+            self.assertEqual(c.kwargs["json"]["thinking"], {"type":"enabled"})
             self.assertNotIn("RAW",str(c.kwargs["json"]))
 
     @patch("jnit.model.requests.post")

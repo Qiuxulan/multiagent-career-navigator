@@ -124,11 +124,13 @@ def create_app(model_factory=Model, *, archive_dir=None):
     @app.get("/api/status")
     def status():
         try:
-            model_factory()
+            current_model = model_factory()
             configured = True
         except ValueError:
             configured = False
-        return jsonify(configured=configured, roles=ROLES, site_groups=RULES["groups"])
+        return jsonify(configured=configured, roles=ROLES, site_groups=RULES["groups"],
+            intent_router=getattr(current_model,"intent_router",True) if configured else True,
+            reasoning_effort=getattr(current_model,"reasoning_effort",None) if configured else None)
 
     @app.post("/api/materials/pick")
     def pick_materials():
@@ -171,6 +173,8 @@ def create_app(model_factory=Model, *, archive_dir=None):
             box=inboxes.get(job_id)
             if not box:return jsonify(error="会话不存在"),404
             running=job["status"]=="running"
+        if "intent_router" in payload and type(payload["intent_router"]) is not bool:
+            return jsonify(error="意图识别开关应为布尔值"),400
         kind=payload.get("type")
         text=payload.get("text","")
         who=payload.get("target","")
@@ -184,7 +188,8 @@ def create_app(model_factory=Model, *, archive_dir=None):
             if kind in ("pause","resume"):
                 box.pause(kind=="pause")
                 return jsonify(paused=box.paused)
-            ev=box.submit(text,who,key=payload.get("reply_key",""),mention_trace=payload.get("mention_trace"))
+            ev=box.submit(text,who,key=payload.get("reply_key",""),mention_trace=payload.get("mention_trace"),
+                          intent_router=payload.get("intent_router",job.get("intent_router")))
             persist(job_id)
             return jsonify(ev),202
         except ValueError as exc:return jsonify(error=str(exc)),400
@@ -219,6 +224,8 @@ def create_app(model_factory=Model, *, archive_dir=None):
         goal, role = data.get("goal"), data.get("role")
         if data.get("share_origin"):return jsonify(error="请直接在群里补充"),400
         if role and (data.get("mention") or data.get("reply_key")):return jsonify(error="独立任务不接受群聊点名"),400
+        if "intent_router" in data and type(data["intent_router"]) is not bool:
+            return jsonify(error="意图识别开关应为布尔值"),400
         policy=data.get("policy","quality" if persistent else None)
         if policy not in (None,"fixed","staged","evidence","quality"):
             return jsonify(error="未知调度策略"),400
@@ -290,6 +297,9 @@ def create_app(model_factory=Model, *, archive_dir=None):
                 context=[]
                 prior_personal=None
                 old={}
+            use_router = False if role else data.get("intent_router",
+                old.get("intent_router",getattr(model,"intent_router",False)))
+            model.intent_router = use_router
             def materials_of(items):
                 return [(s["location"],s.get("category")) for s in items]
             # Reuse the latest ledger even if the previous decision was conditional or cut short.
@@ -307,7 +317,21 @@ def create_app(model_factory=Model, *, archive_dir=None):
             if incremental and scoped and (not carried or (not strategy and not any(t["artifact"].get("learning",{}).get("routes") for t in carried))):
                 scoped=False
                 carried=[]
-            if not scoped and previous and policy=="quality":
+            resume_study=(previous and role=="学习规划" and not data.get("restart")
+                          and previous.get("status")=="single_completed" and sites==old.get("site_settings")
+                          and (before<=after or want_review(goal)))
+            if previous and role in ("职业匹配","行业分析") and not data.get("restart") and previous.get("status")=="single_completed":
+                context=previous["turns"][-1:] if sites==old.get("site_settings") else []
+                prior_personal=None
+                root=root+"\n本轮变更："+goal
+            elif resume_study:
+                # Share only the prior task rubric and budget, never previous excerpts.
+                last=next((t["artifact"]["learning"] for t in reversed(previous["turns"])
+                           if t.get("artifact",{}).get("learning",{}).get("routes")),None)
+                context=[dict(role=role,answer="",artifact=dict(learning=last))] if last else []
+                prior_personal=None
+                root=root+"\n本轮变更："+goal
+            elif not scoped and previous and policy=="quality":
                 # Do not feed obsolete plans, ids, or withdrawn local evidence into a fresh ledger.
                 context=[]
                 prior_personal=None
@@ -324,7 +348,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
                     inboxes.pop(job_id,None)
                     return jsonify(error=str(exc)),400
                 change=box.submit(goal,target,"报告追问" if scoped else "群聊",key=reply_key,
-                     mention_trace=data.get("mention_trace"),material_ids=[s['id'] for s in fresh] if incremental and scoped else [],
+                     intent_router=use_router,mention_trace=data.get("mention_trace"),material_ids=[s['id'] for s in fresh] if incremental and scoped else [],
                      repository=any("github.com/" in s["location"].lower() for s in fresh))
                 if change["kind"]=="direction":
                     box.goal=start_goal+"\n最新目标："+goal
@@ -333,6 +357,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
             jobs[job_id] = dict(id=job_id, goal=goal.strip(), mode="single" if role else "group",
                                 parent_id=parent_id if previous else None,revision=version,solo=role,
                                 root_goal=box.goal,scoped=scoped,site_settings=sites,mention=target,
+                                intent_router=use_router,reasoning_effort=getattr(model,"reasoning_effort",None),
                                 status="running", turns=[], calls=[], context=context, materials=materials, resources=resources, names=names,
                                 created=datetime.now().isoformat(timespec="seconds"),
                                 active_role=role or target or (change or {}).get("owner") or "个人分析", active_task=goal.strip())
@@ -447,7 +472,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
 
     @app.get("/api/review-mode")
     def review_mode():
-        return jsonify(mode="dynamic",group_chat=True,version="coop-v8",review="on_demand")
+        return jsonify(mode="dynamic",group_chat=True,version="coop-v9",single_tasks=["P01","L01","J01","I01"],review="on_demand")
 
     @app.errorhandler(413)
     def too_large(error):

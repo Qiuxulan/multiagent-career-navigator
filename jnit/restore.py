@@ -73,6 +73,15 @@ def restore(c, channel, model, previous, result):
                 channel.public.append(
                     dict(key=e["id"], role=e["owner"], text=e["text"])
                 )
+    if getattr(c, "cooperative", False):
+        # Carry over discussion counters and the latest valid user context as well as tasks.
+        last = next((v for v in reversed(result["turns"]) if not v.get("receipt_only")), None)
+        if last:
+            c.group_no = last.get("discussion_turn", 0)
+            c.previous = last.get("speaker", last["role"])
+            c.previous_event = last.get("dispatch", {}).get("event")
+        if channel:
+            channel.anchor = len(c.artifacts)
     task = c.tasks[old["attempts"][-1]["task_id"]]
     if task["status"] != "failed":
         raise ValueError("无可恢复的失败任务")

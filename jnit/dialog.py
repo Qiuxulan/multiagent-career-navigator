@@ -126,7 +126,7 @@ def classify(text, target=""):
     ):
         return "plan", "学习规划"
     for role, words in (
-        ("学习规划", "学习|预算|时间|工时|课程|几周"),
+        ("学习规划", r"学习|预算|时间|工时|课程|几周|第\s*[一二三四五六七八九十两\d]+\s*(?:个)?(?:周|星期)"),
         ("行业分析", "行业|场景|增长|趋势"),
         ("个人分析", "个人|我做过|我会|简历|我的能力"),
     ):
@@ -224,6 +224,7 @@ class Room(Inbox):
         material_ids=None,
         repository=False,
         mention_trace=None,
+        intent_router=None,
     ):
         with self.signal:
             if self.sealed or self.solo:
@@ -311,6 +312,8 @@ class Room(Inbox):
                 preserved=[],
                 key=key,
             )
+            if intent_router is not None:
+                ev["intent_router"] = intent_router
             from .revisions import instruction,suppress
             info=instruction(text)
             if info and info["kind"]==kind:ev["topic"]=info["topic"]

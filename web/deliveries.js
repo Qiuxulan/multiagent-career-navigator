@@ -1,3 +1,4 @@
+import {renderIndependent} from './js/independent.js';
 import {dossier, attachment} from './js/dossier.js';
 /** Right-split Report Workbench, Personal Profile Dossier view, Learning Plan visuals, and offline HTML export. */
 import {
@@ -347,6 +348,7 @@ export function renderLearningPlanHtml(data) {
 /** Structured Advisor Section Renderer (`career`, `industry`, `learning`, or fallback). */
 export function renderSectionHtml(section, options = {}) {
   if (!section) return '';
+  if (section.independent) return renderIndependent(section.independent, options);
   if (section.publication) return attachment(section);
   if (section.agent === 'personal') {
     return renderPersonalProfileHtml(section, options);

@@ -1,6 +1,6 @@
 # JNIT · 多顾问生涯工作台
 
-个人分析、职业匹配、行业分析和学习规划可以分别接单，也能在同一场讨论中核对材料、比较路线并生成一份可导出的求职准备报告。当前版本为 `coop-v8`，发布分支为 `main`。
+个人分析、职业匹配、行业分析和学习规划可以分别接单，也能在同一场讨论中核对材料、比较路线并生成一份可导出的求职准备报告。当前完整版本包含独立任务、协作工作台、分段核验和调度实验。发布分支为 `main`。
 
 **第一次体验建议从第一个案例开始。** 仓库里的三个目录只含虚构样本。真实运行需要自己的模型密钥和网络，默认使用 DeepSeek。测试不需要真实个人资料。
 
@@ -165,3 +165,12 @@ node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thr
 - 已完成的步骤会写入本地存档。中途停止可能缺少未完成调用的结果，磁盘文件缺失时只展示可恢复的部分。旧版本保存的报告保留当时结论，升级不会重写其内容。
 - 资料栏展示当前选择的来源，索引完成后显示文件数。原会话内追问可沿用资料。新讨论请重新查看所选资料。
 - 企业性质、在招状态和分组样本量需以可核对原文为准。即便搜索成功，页面条数也不能直接当作可投岗位数。实习资格与学习工时分别处理。
+
+## 完整版与实验工具
+
+- 正常使用请按第 1 节配置并启动。主应用入口为 `server.py`，前端在 `web/`，四位顾问和证据处理在 `jnit/`。个人材料、模型密钥和历史会话保存在使用者本机。
+- [个人材料准备指南](个人材料准备指南.md) · [四顾问角色与交付规范](四顾问角色与交付规范.md) · [P0 验收说明](docs/P0验收说明.md) · [前端交接说明](Gemini前端重构交接.md)
+- 群聊意图识别可以通过输入框旁的开关控制。默认思考参数见 `.env.example`。独立任务可直接选择一位顾问运行。
+- `benchmark_*.py`、`benchmarks/`、`replay_*.py` 和 `check_*.py` 是可选开发工具。历史实验的输入需自行准备。按会话回放的脚本使用 `JNIT_REPLAY_ROOM` 环境变量或 `--archive` 参数，值为本地 `runs/rooms/` 下的文件名去掉 `.json`。检索基准用的额外匿名化别名可逐行写在 `runs/private-redactions.txt`。
+- `benchmark_router_abcd.py` 用四种策略比较相同问题，每次执行一组。使用包含一个 2,000 文件资料目录的本地会话，命令示例为 `python benchmark_router_abcd.py B runs/rooms/ROOM_ID.json --batch trial1`。替换示例会话名后再运行。A 至 D 分别对应规则、意图识别、模型选择任务和额外自主补查。运行会调用模型及搜索接口并产生费用。可用 `python export_router_abcd.py runs/trial1 exports/trial1` 在本机生成结果页和 CSV。实验输出可能包含个人内容，请勿直接发布。
+- 完整版前端测试可在 PowerShell 中执行 `node --test web/tests/frontend.test.mjs web/tests/preview.test.mjs web/tests/thread.test.mjs web/tests/independent.mjs web/tests/market.mjs web/tests/router.mjs`。

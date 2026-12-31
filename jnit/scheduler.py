@@ -105,6 +105,11 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         start=perf_counter()
         if on_start:on_start((active or {}).get("executor",current),task)
         history={'用户目标':goal,'已有发言':discussion_view(previous+result['turns'])}
+        if role:
+            history["_independent"]=True
+            if role in ("职业匹配","行业分析"):
+                history["_previous_market"]=next((t["artifact"]["independent"] for t in reversed(previous)
+                    if t.get("role")==role and t.get("artifact",{}).get("independent")),{})
         if graph and getattr(graph,"quality",False) and coordinator.scoped:
             rows={a['id']:a for a in coordinator.artifacts}
             for entry in history['已有发言']:
@@ -126,10 +131,11 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             history['调度指令']=dict(active,user_goal=goal,planning_context=coordinator.context)
             history['协作状态']=coordinator.view()
         call_start=len(getattr(model,'calls',[]))
-        def record_attempt(ok,body_end,body_stop):
+        def record_attempt(ok,body_end,body_stop,attempt_task=active):
+            # A deferred failure can already have selected the following task.
             calls=getattr(model,'calls',[])
-            m=dict(turn=number,role=current,executor=(active or {}).get("executor",current),intent=active['intent'] if active else "single",
-                   task_id=active['id'] if active else "single",ok=ok,start=call_start,end=len(calls),
+            m=dict(turn=number,role=current,executor=(attempt_task or {}).get("executor",current),intent=attempt_task['intent'] if attempt_task else "single",
+                   task_id=attempt_task['id'] if attempt_task else "single",ok=ok,start=call_start,end=len(calls),
                    actor=metrics(calls[call_start:body_stop],body_end-start),
                    dispatch=metrics(calls[body_stop:],perf_counter()-body_end))
             result["attempts"].append(m)

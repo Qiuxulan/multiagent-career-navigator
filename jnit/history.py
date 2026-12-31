@@ -21,7 +21,7 @@ def segment(job):
             view["personal"] = {k:v for k,v in turn["personal"].items()
                                 if k in ("trace","claims","sources","papers","gaps")}
         view["artifact"] = {k: v for k, v in (turn.get("artifact") or {}).items() if k in
-            ("council", "forum", "speaker_text", "event", "search_trace", "findings", "peer_review", "brief")}
+            ("independent", "council", "forum", "speaker_text", "event", "search_trace", "findings", "peer_review", "brief")}
         result["turns"].append(view)
     report = job.get("report") or {}
     result["has_report"] = bool(report.get("sections"))

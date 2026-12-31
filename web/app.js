@@ -137,6 +137,25 @@ const room=createRoomUI({
 const drafts=new Map();
 
 const reading=readingRoom({room,getRun:()=>currentRun,error:message=>showError(message)});
+// The preference applies to the next submitted message, never to queued work.
+const intentSwitch = $('intent-router');
+const routerStorageKey = 'jnit.intent-router.v1';
+let routerChoice;
+try {
+  const saved = localStorage.getItem(routerStorageKey);
+  if (saved === '1' || saved === '0') routerChoice = saved === '1';
+} catch { /* Storage may be unavailable in private browsing. */ }
+function displayRouter(enabled) {
+  intentSwitch.checked = enabled;
+  $('router-label').textContent = enabled ? '模型识别' : '规则识别';
+}
+displayRouter(routerChoice ?? true);
+intentSwitch.addEventListener('change', () => {
+  routerChoice = intentSwitch.checked;
+  displayRouter(routerChoice);
+  try { localStorage.setItem(routerStorageKey, routerChoice ? '1' : '0'); } catch { /* session only */ }
+});
+
 function syncInteractiveStates() {
   const locked = busy || submitting;
   const picking = materials.isPicking();
@@ -174,6 +193,7 @@ function setSelectedRole(role) {
   $('solo-name').textContent='独立任务 · '+selectedRole;
   $('question').placeholder=selectedRole?'单独向'+selectedRole+'提问，生成独立产物':'补充条件，或输入 @ 指定一位顾问…';
   $('pace').hidden=!!selectedRole;
+  $('router-control').hidden=!!selectedRole;
   const soloGoals={'个人分析':'核对项目材料，区分个人贡献与团队成果。','职业匹配':'检索具体岗位，对照必要条件与加分项。','行业分析':'查找真实业务案例，核对来源与适用范围。','学习规划':'按可用时间规划练习、交付物和验收标准。'};
   document.querySelector('#welcome h1').textContent=selectedRole?selectedRole+' · 独立任务':'想从哪里开始准备？';
   document.querySelector('#welcome .intro').textContent=soloGoals[selectedRole]||'说说你在考虑的方向，或带上一份项目资料，和四位顾问一起聊聊。';
@@ -383,7 +403,7 @@ async function handleSubmit(event) {
   if(busy&&goal&&currentId){
     $('send').disabled=true;
     try{
-      const receipt=await room.post({type:'public',target,text:goal,mention_trace:sentTo,reply_key:questions.key(target)});
+      const receipt=await room.post({type:'public',intent_router:intentSwitch.checked,target,text:goal,mention_trace:sentTo,reply_key:questions.key(target)});
       if (target && (receipt?.target!==target || receipt?.delivery?.client_id!==sentTo.client_id)) throw new Error('指定顾问未确认收件，请检查讨论记录。');
       questions.clear();$('question').value='';$('mode-label').value='';
       await pollCurrentRun();
@@ -419,6 +439,7 @@ async function handleSubmit(event) {
   const isFollowUp = Boolean(currentId);
   const payload = {
     start_analysis: true, pace: $('pace').value,
+    ...(!selectedRole ? {intent_router:intentSwitch.checked} : {}),
     goal,
     role: selectedRole || null,
     parent_id: currentId || null,
@@ -650,6 +671,7 @@ api('/api/status')
     $('connection').textContent = status.configured ? 'API 已配置' : '待配置 API';
     $('connection-dot').classList.toggle('ready', Boolean(status.configured));
     $('connection-dot').classList.remove('offline');
+    displayRouter(routerChoice ?? status.intent_router ?? true);
     sites.renderGroups(status.site_groups || {});
   })
   .catch(() => {

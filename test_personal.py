@@ -290,8 +290,8 @@ class OutputTests(unittest.TestCase):
         value = self.model.ask_personal('profile', '系统', {})
         self.assertEqual(value, {'claims': []})
         requests = [call.kwargs['json'] for call in post.call_args_list]
-        self.assertEqual([r['max_tokens'] for r in requests], [3200, 4800])
-        self.assertEqual(requests[0]['thinking']['type'], 'disabled')
+        self.assertEqual([r['max_tokens'] for r in requests], [7296, 8896])
+        self.assertEqual(requests[0]['thinking']['type'], 'enabled')
         self.assertIn('上次输出不完整', requests[1]['messages'][0]['content'])
         self.assertEqual(sum(c['usage']['total_tokens'] for c in self.model.calls), 20)
 
@@ -307,8 +307,8 @@ class OutputTests(unittest.TestCase):
         post.return_value = self.response('stop', json.dumps({'ok': True}))
         self.assertEqual(self.model.ask('prompt', {}), {'ok': True})
         req = post.call_args.kwargs['json']
-        self.assertNotIn('thinking', req)
-        self.assertEqual(req['max_tokens'], 2000)
+        self.assertEqual(req['reasoning_effort'], 'high')
+        self.assertEqual(req['max_tokens'], 6096)
 
 
 if __name__ == '__main__':

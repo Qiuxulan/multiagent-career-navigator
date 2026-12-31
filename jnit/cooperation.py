@@ -292,7 +292,12 @@ class Collaboration(Agenda):
             method="user_feedback" if pool[0].get("event") else "delivery"
         t=pool[0]
         reason=t["reason"]
-        if self.mode=="dynamic" and len(pool)>1 and score(t)==4 and len(set(x["role"] for x in pool))>1:
+        selector=getattr(model,"select_ready_task",None)
+        if self.mode=="dynamic" and selector and score(t)>=4 and len(options)>1:
+            # Preserve user, retry and issue precedence. Let the model rank ready work.
+            pool=[t]+[v for v in options if v is not t and score(v)>=4]
+            t,reason,method=selector(model,self,pool)
+        elif self.mode=="dynamic" and len(pool)>1 and score(t)==4 and len(set(x["role"] for x in pool))>1:
             short=dict(goal=self.goal[:300],candidates=[task_summary(v) for v in pool[:4]])
             try:
                 v=workflow_ask(model,"dispatch.choose",'在合法请求中选一个最能改变交付的动作。只输出 {"index":0,"reason":"简短业务依据"}。',short,short)

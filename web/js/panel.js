@@ -69,7 +69,11 @@ export function progressView(run) {
     if(!v||seen.has(v.id))return '';
     seen.add(v.id);
     const route=v.routing||{};
-    const details=[v.source,v.target?'@'+v.target:'',intentText[v.kind],routerText[route.mode],v.adopted_by?.length?'用于正式决策':v.status].filter(Boolean);
+    const mode = route.mode==='rules' && route.enabled && !route.eligible
+      ? '明确指令 · 规则直达' : routerText[route.mode];
+    const cost = route.tokens ? route.tokens+' Token · '+Number(route.seconds||0).toFixed(2)+' 秒' : '';
+    const owner = route.owner && !v.target ? route.owner : '';
+    const details=[v.source,v.target?'@'+v.target:'',intentText[v.kind],mode,owner,cost,v.adopted_by?.length?'用于正式决策':v.status].filter(Boolean);
     return '<li class="progress-event"><b>'+esc(details.join(' · '))+'</b>'+
       (v.text&&v.text!==goal?'<p>'+esc(v.text)+'</p>':'')+'</li>';
   };
