@@ -30,9 +30,9 @@ class Model:
         """Reserve reasoning space separately from the existing JSON budget."""
         if not payload["model"].lower().startswith("deepseek"):
             return payload
-        high = self.reasoning_effort in ("medium", "high")
+        high = self.reasoning_effort in ("medium", "high") and not event.get("structured_pass")
         request = dict(payload, thinking={"type": "enabled" if high else "disabled"})
-        event.update(model=payload["model"], reasoning_effort=self.reasoning_effort)
+        event.update(model=payload["model"], reasoning_effort=self.reasoning_effort if high else "disabled")
         if high:
             request.pop("temperature", None)
             request["reasoning_effort"] = self.reasoning_effort
@@ -40,6 +40,10 @@ class Model:
             if "max_tokens" in payload:
                 # Long evidence reviews may consume the entire short JSON ceiling in reasoning.
                 reserve = {"intent.route": 2048, "research.report": 12288}.get(workflow, 4096)
+                if workflow=="path.design" and event.get("outline"):
+                    # An outline includes diagnosis, shared baseline and several
+                    # alternatives. Avoid a full second generation after cutoff.
+                    reserve=8192
                 request["max_tokens"] += reserve
                 event.update(output_budget=payload["max_tokens"], reasoning_reserve=reserve)
         if "max_tokens" in request:
@@ -53,6 +57,7 @@ class Model:
         self.name = config.get("JNIT_LLM_MODEL") or "deepseek-flash"
         self.url = (config.get("JNIT_LLM_BASE_URL") or "https://api.deepseek.com/v1").rstrip("/")
         self.intent_router = str(config.get("JNIT_INTENT_ROUTER","1")).lower() not in ("0","off","false")
+        self.adaptive_reasoning = str(config.get("JNIT_ADAPTIVE_REASONING","1")).lower() not in ("0","off","false")
         self.reasoning_effort = str(config.get("JNIT_REASONING_EFFORT") or "high").strip().lower()
         if self.reasoning_effort not in ("medium", "high", "disabled"):
             self.reasoning_effort = "high"
@@ -168,7 +173,7 @@ class Model:
         if research:
             payload.update(temperature=0, max_tokens=1000 if research == 'plan' else 4600)
         if workflow:
-            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
+            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
                    "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600}[workflow]
             payload.update(temperature=0, max_tokens=cap)
@@ -184,6 +189,18 @@ class Model:
             if stage:
                 event.update(stage='personal.'+stage, max_tokens=payload['max_tokens'],
                              input_chars=sum(len(m['content']) for m in payload['messages']))
+            # Only bounded extraction and query construction use the fast first
+            # pass. Synthesis, personal attribution and decisions keep the
+            # configured effort. An invalid first pass gets the full context.
+            if (attempt==0 and getattr(self,"adaptive_reasoning",False)
+                    and self.name.lower().startswith("deepseek") and self.reasoning_effort!="disabled"
+                    and isinstance(data,dict) and (
+                        (research=="plan" and data.get("产出规则") and not data.get("同伴补查"))
+                        or (workflow=="path.resources" and data.get("检索结果"))
+                        or (research=="report" and data.get("仅提取本批原文")))):
+                event["structured_pass"]=True
+            if workflow=="path.design" and isinstance(data,dict) and data.get("调度指令") and "本次预算" in data:
+                event["outline"]=True
             request_body = self._thinking(payload, event, event.get("stage"))
             self.calls.append(event)
             start = time.monotonic()
@@ -213,6 +230,8 @@ class Model:
                             valid = valid and isinstance(value.get("items"),list)
                         if workflow == "solo.profile":
                             valid = valid and all(isinstance(value.get(k),list) and value[k] for k in ("projects","skills","resume","interview"))
+                        if workflow == "solo.rewrite":
+                            valid = valid and isinstance(value.get("text"), str) and 0 < len(value["text"].strip()) <= 240
                         if workflow == "path.design":
                             valid = valid and isinstance(value.get("routes"), list) and bool(value["routes"])
                         if workflow == "path.resources":
@@ -235,10 +254,16 @@ class Model:
                         keys = {'plan': ('queries', 'groups'), 'profile': ('claims',), 'review': ('verdicts',)}
                         valid = (valid and choice.get("finish_reason") == "stop"
                                  and any(isinstance(value.get(k), list) for k in keys[stage]))
+                    if valid and event.get("structured_pass"):
+                        valid=structured_result(value,data,event["stage"])
+                        if not valid:event["retry"]="coverage"
                     if valid:
                         return value
                 except (ValueError, TypeError, KeyError, IndexError, AttributeError):
                     pass
+                if event.get("structured_pass"):
+                    event.setdefault("retry","format")
+                    continue
                 event["invalid_json"] = True
                 if workflow=="intent.route":raise ValueError("意图格式无效")
                 if workflow and attempt == 0:
@@ -268,10 +293,46 @@ class Model:
             except requests.RequestException as exc:
                 event["error"] = "network_error"
                 event["error_type"]=type(exc).__name__
-                if workflow and workflow.startswith("market.") and attempt==0:
+                # Retry a transient transport failure once, within the existing
+                # two-attempt budget. Never disable TLS verification or retry a
+                # certificate failure, account error or short intent deadline.
+                transient = isinstance(exc, (requests.ConnectionError, requests.Timeout))
+                if (attempt == 0 and workflow != "intent.route" and transient
+                        and "CERTIFICATE_VERIFY_FAILED" not in str(exc).upper()):
+                    event["retry"] = "transport"
                     time.sleep(0.7)
                     continue
                 raise RuntimeError("无法连接模型服务，请检查网络和配置") from None
             finally:
                 event["seconds"] = round(time.monotonic() - start, 3)
         raise IncompleteOutput("模型连续两次返回不完整或不合法的 JSON")
+
+
+def structured_result(value, data, stage):
+    """Check minimum coverage before the normal product/grounding validators."""
+    if stage=="research.plan":
+        from .site_search import _terms, PRODUCT_CODE
+        required=set(PRODUCT_CODE.findall(data.get("本轮",""))).intersection(data["产出规则"])
+        return any(isinstance(q,dict) and isinstance(q.get("item"),str)
+                   and q["item"] in data["产出规则"] and data["产出规则"][q["item"]][3]
+                   and (not required or q["item"] in required) and _terms(q.get("terms"))
+                   for q in value["queries"])
+    from .personal.grounding import recover
+    pages={p["id"]:p["text"] for p in data["检索结果"]}
+    resources=stage=="path.resources"
+    rows=value.get("resources") if resources else value["artifact"].get("findings")
+    if not isinstance(rows,list):return False
+    seen=set()
+    for row in rows:
+        if not isinstance(row,dict):return False
+        refs=[row.get("id")] if resources else row.get("evidence_refs")
+        if not isinstance(refs,list) or len(refs)!=1 or not isinstance(refs[0],str):return False
+        if refs[0] not in pages or not isinstance(row.get("quote"),str) or not recover(pages[refs[0]],row["quote"]):
+            return False
+        if resources:
+            if not row.get("chapter") or not row.get("use"):return False
+        elif (not row.get("statement") or row.get("state")!="supported"
+              or row.get("product") not in data["每条判断的product必选其一"]):
+            return False
+        seen.add(refs[0])
+    return len(seen)>=min(2,len(pages))

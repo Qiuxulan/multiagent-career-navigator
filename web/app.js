@@ -10,8 +10,14 @@ import { groupQuestions } from './js/inbox.js';
 import { createPanelController } from './js/panel.js';
 import { createMessagesController } from './js/messages.js';
 import { createDeliveryController } from './deliveries.js';
+import { createProfileUI } from './js/profile.js';
 
 const $ = id => document.getElementById(id);
+const profileUI = createProfileUI({ loadRun, showError, refreshHistory,
+  getPace: () => $('pace').value,
+  groupSettings: () => ({site_settings:sites.getForRequest(false),
+    intent_router:intentSwitch.checked, max_turns:panel.getMaxTurns()}),
+  isLocked: () => busy || submitting || materials.isPicking() });
 
 let selectedRole = '';
 let currentId = null;
@@ -267,6 +273,7 @@ function applyRunSnapshot(run, { syncInputs = false } = {}) {
   const follow = reading.before();
   currentRun = publicRun;
   room.snapshot(publicRun);
+  profileUI.render(publicRun);
   const earlier=$('previous-version');
   earlier.hidden=!publicRun.parent_id||publicRun.status==='running';
   earlier.onclick=()=>loadRun(publicRun.parent_id);
@@ -376,6 +383,7 @@ function resetToNewDiscussion() {
   cachedParent=null;
   reading.reset();questions.clear();room.snapshot({});setSelectedRole('');drafts.clear();$('mode-label').value='';
   currentId = null;
+  profileUI.render(null);
   currentRun = null;
   hideError();
   messages.clear();

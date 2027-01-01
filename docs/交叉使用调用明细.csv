@@ -1,0 +1,221 @@
+﻿批次,案例,步骤,步骤内序号,调用,尝试,HTTP,结果,秒,输入,输出,总Token,其中推理,请求正文命中标记
+probe,连通性,最小 JSON,1,chat,1,,ProxyError,10.015,,,,,
+probe,连通性,最小 JSON,2,chat,1,200,stop,1.39,70,86,156,80,
+trial1,零售,个人分析,1,personal.plan,1,200,stop,4.594,523,907,1430,813,"private,before"
+trial1,零售,个人分析,2,personal.profile,1,200,stop,23.407,1981,5940,7921,5035,"private,before"
+trial1,零售,个人分析,3,personal.review,1,200,stop,22.641,942,4498,5440,4304,
+trial1,零售,个人分析,4,personal.review,1,,ReadTimeout,14.391,,,,,
+trial1,零售,个人分析,5,solo.profile,1,,SSLError,15.828,,,,,"private,before"
+trial1,预约,个人分析,1,personal.plan,1,200,stop,2.578,442,359,801,234,"private,before"
+trial1,预约,个人分析,2,personal.profile,1,200,stop,23.984,1844,5514,7358,4407,"private,before"
+trial1,预约,个人分析,3,personal.review,1,200,stop,3.718,1050,539,1589,367,
+trial1,预约,个人分析,4,personal.review,1,200,stop,9.453,474,248,722,176,
+trial1,预约,个人分析,5,solo.profile,1,,ConnectionError,9.781,,,,,"private,before"
+trial2,零售,个人分析,1,personal.plan,1,200,stop,8.172,523,1443,1966,1353,"private,before"
+trial2,零售,个人分析,2,personal.profile,1,200,stop,25.0,1981,5669,7650,4387,"private,before"
+trial2,零售,个人分析,3,personal.review,1,200,stop,3.734,1027,482,1509,262,
+trial2,零售,个人分析,4,personal.review,1,200,length,22.735,939,5296,6235,5296,
+trial2,零售,个人分析,5,personal.review,2,200,stop,6.078,964,1138,2102,1060,
+trial2,零售,个人分析,6,solo.profile,1,200,stop,27.719,1092,5146,6238,4159,"private,before"
+trial2,零售,改写简历第一条,1,solo.rewrite,1,200,stop,1.593,178,192,370,149,
+trial2,零售,导入 V1 并合议,1,research.plan,1,200,stop,9.312,1397,1976,3373,1708,"before,budget,v1"
+trial2,零售,导入 V1 并合议,2,site_search,,200,,4.266,,,,,
+trial2,零售,导入 V1 并合议,3,site_search,,200,,4.421,,,,,
+trial2,零售,导入 V1 并合议,4,site_search,,200,,4.344,,,,,
+trial2,零售,导入 V1 并合议,5,site_search,,200,,2.515,,,,,
+trial2,零售,导入 V1 并合议,6,site_search,,200,,2.563,,,,,
+trial2,零售,导入 V1 并合议,7,site_search,,200,,2.609,,,,,
+trial2,零售,导入 V1 并合议,8,research.report,1,200,stop,27.734,4727,6126,10853,5329,"before,budget,v1"
+trial2,零售,导入 V1 并合议,9,research.report,1,200,stop,45.859,4902,9879,14781,9070,"before,budget,v1"
+trial2,零售,导入 V1 并合议,10,research.report,1,200,stop,29.625,3535,5970,9505,5295,"before,budget,v1"
+trial2,零售,导入 V1 并合议,11,research.plan,1,200,stop,13.562,1869,2847,4716,2666,"before,budget,v1"
+trial2,零售,导入 V1 并合议,12,site_search,,200,,2.5,,,,,
+trial2,零售,导入 V1 并合议,13,site_search,,200,,2.453,,,,,
+trial2,零售,导入 V1 并合议,14,site_search,,200,,2.469,,,,,
+trial2,零售,导入 V1 并合议,15,site_search,,200,,1.094,,,,,
+trial2,零售,导入 V1 并合议,16,research.report,1,200,stop,27.312,5599,6027,11626,5267,"before,budget,v1"
+trial2,零售,导入 V1 并合议,17,research.report,1,200,stop,28.735,3777,6800,10577,6366,"before,budget,v1"
+trial2,零售,导入 V1 并合议,18,path.design,1,200,stop,24.406,2503,6523,9026,4898,"before,budget,v1"
+trial2,零售,导入 V1 并合议,19,path.design,1,200,stop,10.313,1781,1661,3442,1054,"before,budget,v1"
+trial2,零售,导入 V1 并合议,20,path.design,1,200,stop,8.328,1778,1561,3339,1015,"before,budget,v1"
+trial2,零售,导入 V1 并合议,21,site_search,,200,,1.062,,,,,
+trial2,零售,导入 V1 并合议,22,site_search,,200,,1.109,,,,,
+trial2,零售,导入 V1 并合议,23,site_search,,200,,0.781,,,,,
+trial2,零售,导入 V1 并合议,24,path.resources,1,200,stop,19.125,3627,2065,5692,1911,
+trial2,零售,导入 V1 并合议,25,forum.学习规划,1,200,stop,7.782,794,716,1510,565,"before,budget,v1"
+trial2,零售,导入 V1 并合议,26,forum.职业匹配,1,200,stop,5.563,897,713,1610,607,"before,budget,v1"
+trial2,零售,导入 V1 并合议,27,council.个人分析,1,200,stop,4.969,835,168,1003,77,"before,v1"
+trial2,零售,导入 V1 并合议,28,council.职业匹配,1,200,stop,6.204,1158,556,1714,464,"before,v1"
+trial2,零售,导入 V1 并合议,29,council.行业分析,1,200,stop,5.484,922,325,1247,234,
+trial2,零售,导入 V1 并合议,30,council.学习规划,1,200,stop,6.843,956,617,1573,519,"before,v1"
+trial2,零售,同步 V2 并合议,1,path.design,1,200,stop,23.875,2318,5505,7823,4178,"after,budget,v2"
+trial2,零售,同步 V2 并合议,2,path.design,1,200,stop,17.0,1680,2973,4653,2549,"after,budget,v2"
+trial2,零售,同步 V2 并合议,3,path.design,1,200,stop,13.485,1678,2687,4365,2280,"after,budget,v2"
+trial2,零售,同步 V2 并合议,4,site_search,,200,,4.922,,,,,
+trial2,零售,同步 V2 并合议,5,site_search,,200,,5.313,,,,,
+trial2,零售,同步 V2 并合议,6,path.resources,1,200,length,25.781,3016,5896,8912,5896,
+trial2,零售,同步 V2 并合议,7,path.resources,2,200,stop,14.157,1504,3019,4523,2774,
+trial2,零售,同步 V2 并合议,8,forum.学习规划,1,200,stop,12.063,801,797,1598,661,"after,budget,v2"
+trial2,零售,同步 V2 并合议,9,forum.职业匹配,1,200,stop,3.813,901,631,1532,519,"after,budget,v2"
+trial2,零售,同步 V2 并合议,10,council.个人分析,1,200,stop,5.39,869,237,1106,155,"after,v2"
+trial2,零售,同步 V2 并合议,11,council.职业匹配,1,200,stop,6.391,1108,450,1558,332,"after,v2"
+trial2,零售,同步 V2 并合议,12,council.行业分析,1,200,stop,6.203,943,419,1362,328,
+trial2,零售,同步 V2 并合议,13,council.学习规划,1,200,stop,6.812,973,537,1510,451,"after,v2"
+trial2,零售,点名个人分析追问,1,intent.route,1,200,stop,2.687,342,425,767,406,budget
+trial2,预约,个人分析,1,personal.plan,1,200,stop,3.266,442,534,976,386,"private,before"
+trial2,预约,个人分析,2,personal.profile,1,200,stop,19.109,1844,4234,6078,3202,"private,before"
+trial2,预约,个人分析,3,personal.review,1,200,stop,5.578,971,1055,2026,925,
+trial2,预约,个人分析,4,personal.review,1,200,stop,2.906,493,248,741,166,
+trial2,预约,个人分析,5,solo.profile,1,200,stop,29.921,892,7091,7983,5832,"private,before"
+trial2,预约,改写简历第一条,1,solo.rewrite,1,200,stop,6.5,196,399,595,354,
+trial2,预约,导入 V1 并合议,1,research.plan,1,200,length,23.25,1395,5096,6491,5074,"before,budget,v1"
+trial2,预约,导入 V1 并合议,2,research.plan,2,200,stop,4.688,1419,721,2140,618,"before,budget,v1"
+trial2,预约,导入 V1 并合议,3,site_search,,200,,2.281,,,,,
+trial2,预约,导入 V1 并合议,4,site_search,,200,,2.36,,,,,
+trial2,预约,导入 V1 并合议,5,research.report,1,200,length,75.266,4608,16933,21541,16888,"before,budget,v1"
+trial2,预约,导入 V1 并合议,6,research.report,2,200,stop,22.734,4639,2266,6905,1933,"before,budget,v1"
+trial2,预约,导入 V1 并合议,7,research.report,1,200,stop,45.375,4666,9089,13755,8243,"before,budget,v1"
+trial2,预约,导入 V1 并合议,8,research.report,1,200,stop,26.906,3066,6205,9271,5331,"before,budget,v1"
+trial2,预约,导入 V1 并合议,9,personal.profile,1,200,stop,18.703,2171,3723,5894,3251,"before,budget,v1"
+trial2,预约,导入 V1 并合议,10,research.plan,1,200,stop,21.235,2120,3956,6076,3755,"before,budget,v1"
+trial2,预约,导入 V1 并合议,11,site_search,,200,,2.953,,,,,
+trial2,预约,导入 V1 并合议,12,site_search,,200,,2.922,,,,,
+trial2,预约,导入 V1 并合议,13,site_search,,200,,3.25,,,,,
+trial2,预约,导入 V1 并合议,14,site_search,,200,,0.891,,,,,
+trial2,预约,导入 V1 并合议,15,research.report,1,200,stop,24.156,6888,5924,12812,5172,"before,budget,v1"
+trial2,预约,导入 V1 并合议,16,research.report,1,200,stop,18.156,5046,4123,9169,3509,"before,budget,v1"
+trial2,预约,导入 V1 并合议,17,path.design,1,200,stop,24.219,2678,5797,8475,4508,"before,budget,v1"
+trial2,预约,导入 V1 并合议,18,path.design,1,200,stop,15.938,1651,2420,4071,1848,"before,budget,v1"
+trial2,预约,导入 V1 并合议,19,path.design,1,200,stop,21.453,1650,3992,5642,3379,"before,budget,v1"
+trial2,预约,导入 V1 并合议,20,site_search,,200,,1.687,,,,,
+trial2,预约,导入 V1 并合议,21,site_search,,200,,1.719,,,,,
+trial2,预约,导入 V1 并合议,22,site_search,,200,,0.953,,,,,
+trial2,预约,导入 V1 并合议,23,path.resources,1,200,stop,14.14,2192,2929,5121,2290,
+trial2,预约,导入 V1 并合议,24,forum.学习规划,1,200,stop,4.25,820,683,1503,542,"before,budget,v1"
+trial2,预约,导入 V1 并合议,25,forum.职业匹配,1,200,stop,15.171,907,3207,4114,3067,"before,budget,v1"
+trial2,预约,导入 V1 并合议,26,council.个人分析,1,200,stop,8.172,795,248,1043,176,"before,v1"
+trial2,预约,导入 V1 并合议,27,council.职业匹配,1,200,stop,9.062,1020,548,1568,443,"before,v1"
+trial2,预约,导入 V1 并合议,28,council.行业分析,1,200,stop,9.515,1002,718,1720,634,
+trial2,预约,导入 V1 并合议,29,council.学习规划,1,200,stop,8.797,935,581,1516,476,"before,v1"
+trial2,预约,同步 V2 并合议,1,path.design,1,200,stop,18.969,2532,4385,6917,3470,"after,budget,v2"
+trial2,预约,同步 V2 并合议,2,path.design,1,200,stop,12.359,1589,2220,3809,1668,"after,budget,v2"
+trial2,预约,同步 V2 并合议,3,path.design,1,200,stop,9.609,1593,1799,3392,1340,"after,budget,v2"
+trial2,预约,同步 V2 并合议,4,site_search,,200,,2.25,,,,,
+trial2,预约,同步 V2 并合议,5,site_search,,200,,2.453,,,,,
+trial2,预约,同步 V2 并合议,6,site_search,,200,,1.422,,,,,
+trial2,预约,同步 V2 并合议,7,path.resources,1,200,stop,8.891,3521,1689,5210,1297,
+trial2,预约,同步 V2 并合议,8,forum.学习规划,1,200,stop,5.125,831,366,1197,225,"after,budget,v2"
+trial2,预约,同步 V2 并合议,9,research.plan,1,200,stop,11.985,2332,2051,4383,1836,"after,budget,v2"
+trial2,预约,同步 V2 并合议,10,site_search,,200,,3.859,,,,,
+trial2,预约,同步 V2 并合议,11,site_search,,200,,3.609,,,,,
+trial2,预约,同步 V2 并合议,12,site_search,,200,,3.922,,,,,
+trial2,预约,同步 V2 并合议,13,research.report,1,200,stop,26.422,6751,5406,12157,4950,"after,budget,v2"
+trial2,预约,同步 V2 并合议,14,research.report,1,200,stop,13.578,5638,2644,8282,2186,"after,budget,v2"
+trial2,预约,同步 V2 并合议,15,research.report,1,200,stop,15.968,4790,3229,8019,2720,"after,budget,v2"
+trial2,检索,个人分析,1,personal.plan,1,200,stop,10.141,444,993,1437,906,"private,before"
+trial2,检索,个人分析,2,personal.profile,1,200,stop,23.719,1792,6094,7886,5033,"private,before"
+trial2,检索,个人分析,3,personal.review,1,200,stop,7.063,910,1000,1910,856,
+trial2,检索,个人分析,4,personal.review,1,200,stop,6.125,631,1110,1741,964,
+trial2,检索,个人分析,5,solo.profile,1,200,stop,24.344,1011,4976,5987,3767,"private,before"
+trial2,检索,改写简历第一条,1,solo.rewrite,1,200,stop,1.813,191,250,441,207,
+trial2,检索,导入 V1 并合议,1,research.plan,1,200,length,39.063,1398,5096,6494,5096,"before,budget,v1"
+trial2,检索,导入 V1 并合议,2,research.plan,2,200,stop,11.234,1422,2136,3558,2022,"before,budget,v1"
+trial2,检索,导入 V1 并合议,3,site_search,,200,,2.922,,,,,
+trial2,检索,导入 V1 并合议,4,site_search,,200,,2.906,,,,,
+trial2,检索,导入 V1 并合议,5,research.report,1,200,stop,22.688,4196,5173,9369,4355,"before,budget,v1"
+trial2,检索,导入 V1 并合议,6,research.report,1,200,stop,41.219,4262,8878,13140,8200,"before,budget,v1"
+trial2,检索,导入 V1 并合议,7,research.report,1,200,stop,25.328,2988,5818,8806,4892,"before,budget,v1"
+trial2,检索,导入 V1 并合议,8,personal.profile,1,200,stop,13.312,2234,2660,4894,2345,"before,budget,v1"
+trial2,检索,导入 V1 并合议,9,research.plan,1,200,stop,14.141,2036,1436,3472,1248,"before,budget,v1"
+trial2,检索,导入 V1 并合议,10,site_search,,200,,1.328,,,,,
+trial2,检索,导入 V1 并合议,11,site_search,,200,,1.312,,,,,
+trial2,检索,导入 V1 并合议,12,site_search,,200,,1.0,,,,,
+trial2,检索,导入 V1 并合议,13,site_search,,200,,0.812,,,,,
+trial2,检索,导入 V1 并合议,14,research.report,1,200,stop,34.156,7054,7464,14518,6757,"before,budget,v1"
+trial2,检索,导入 V1 并合议,15,research.report,1,200,stop,18.719,5313,4234,9547,3548,"before,budget,v1"
+trial2,检索,导入 V1 并合议,16,path.design,1,200,length,35.406,2535,7696,10231,6515,"before,budget,v1"
+trial2,检索,导入 V1 并合议,17,path.design,2,200,stop,27.25,2323,5736,8059,4559,"before,budget,v1"
+trial2,检索,导入 V1 并合议,18,path.design,1,200,stop,12.906,1697,2313,4010,1819,"before,budget,v1"
+trial2,检索,导入 V1 并合议,19,path.design,1,200,stop,11.641,1702,1553,3255,975,"before,budget,v1"
+trial2,检索,导入 V1 并合议,20,site_search,,200,,1.703,,,,,
+trial2,检索,导入 V1 并合议,21,site_search,,200,,1.953,,,,,
+trial2,检索,导入 V1 并合议,22,path.resources,1,200,length,28.156,3336,5896,9232,5470,
+trial2,检索,导入 V1 并合议,23,path.resources,2,200,stop,9.469,1673,2135,3808,1475,
+trial2,检索,导入 V1 并合议,24,forum.学习规划,1,200,stop,3.454,775,500,1275,382,"before,budget,v1"
+trial2,检索,导入 V1 并合议,25,forum.职业匹配,1,200,stop,7.5,838,1229,2067,1138,"before,budget,v1"
+trial2,检索,导入 V1 并合议,26,council.个人分析,1,200,stop,3.297,788,173,961,85,"before,v1"
+trial2,检索,导入 V1 并合议,27,council.职业匹配,1,200,stop,5.953,783,763,1546,667,"before,v1"
+trial2,检索,导入 V1 并合议,28,council.行业分析,1,200,stop,11.25,1126,1043,2169,951,
+trial2,检索,导入 V1 并合议,29,council.学习规划,1,200,stop,10.907,973,1589,2562,1493,"before,v1"
+trial2,检索,复核时补充材料并重评,1,personal.plan,1,200,stop,3.563,448,465,913,397,"review_private,after"
+trial2,检索,复核时补充材料并重评,2,personal.profile,1,200,stop,24.406,1798,5053,6851,4039,"review_private,after"
+trial2,检索,复核时补充材料并重评,3,personal.review,1,200,stop,3.313,925,375,1300,242,
+trial2,检索,复核时补充材料并重评,4,personal.review,1,200,stop,4.546,632,440,1072,310,
+trial2,检索,复核时补充材料并重评,5,solo.profile,1,200,stop,20.109,1197,4075,5272,3040,"review_private,before,after,v1"
+trial2,检索,同步 V2 并合议,1,path.design,1,200,stop,25.422,2406,5679,8085,4676,"after,budget,v2"
+trial2,检索,同步 V2 并合议,2,path.design,1,200,stop,11.094,1692,1790,3482,1263,"after,budget,v2"
+trial2,检索,同步 V2 并合议,3,path.design,1,200,stop,7.797,1681,1618,3299,1244,"after,budget,v2"
+trial2,检索,同步 V2 并合议,4,site_search,,200,,3.844,,,,,
+trial2,检索,同步 V2 并合议,5,site_search,,200,,4.157,,,,,
+trial2,检索,同步 V2 并合议,6,path.resources,1,200,length,23.485,3478,5896,9374,5047,
+trial2,检索,同步 V2 并合议,7,path.resources,2,200,stop,23.453,1577,6469,8046,5784,
+trial2,检索,同步 V2 并合议,8,forum.学习规划,1,200,stop,4.625,782,525,1307,398,"after,budget,v2"
+trial2,检索,同步 V2 并合议,9,forum.职业匹配,1,200,stop,17.125,878,4338,5216,4184,"after,budget,v2"
+trial2,检索,同步 V2 并合议,10,council.个人分析,1,200,stop,4.844,815,300,1115,218,"after,v2"
+trial2,检索,同步 V2 并合议,11,council.职业匹配,1,200,stop,6.656,801,863,1664,777,"after,v2"
+trial2,检索,同步 V2 并合议,12,council.行业分析,1,200,stop,6.907,1142,759,1901,660,
+trial2,检索,同步 V2 并合议,13,council.学习规划,1,200,stop,5.735,947,496,1443,401,"after,v2"
+trial2,检索,点名个人分析追问,1,intent.route,1,200,stop,3.391,343,392,735,373,budget
+trial3,零售,同步 V2 并合议,1,path.design,1,200,stop,25.484,2489,5555,8044,4153,"after,budget,v2"
+trial3,零售,同步 V2 并合议,2,path.design,1,200,stop,16.719,1704,1754,3458,1350,"after,budget,v2"
+trial3,零售,同步 V2 并合议,3,path.design,1,200,stop,8.469,1712,1644,3356,1107,"after,budget,v2"
+trial3,零售,同步 V2 并合议,4,site_search,,200,,2.016,,,,,
+trial3,零售,同步 V2 并合议,5,site_search,,200,,1.969,,,,,
+trial3,零售,同步 V2 并合议,6,site_search,,200,,0.984,,,,,
+trial3,零售,同步 V2 并合议,7,path.resources,1,200,stop,9.61,3365,2053,5418,1727,
+trial3,零售,同步 V2 并合议,8,forum.学习规划,1,200,stop,3.718,797,495,1292,363,"after,budget,v2"
+trial3,零售,同步 V2 并合议,9,research.plan,1,200,stop,17.234,2289,3555,5844,3295,"after,budget,v2"
+trial3,零售,同步 V2 并合议,10,site_search,,200,,6.297,,,,,
+trial3,零售,同步 V2 并合议,11,site_search,,200,,6.453,,,,,
+trial3,零售,同步 V2 并合议,12,site_search,,200,,2.422,,,,,
+trial3,零售,同步 V2 并合议,13,research.report,1,200,stop,45.594,5805,9865,15670,9269,"after,budget,v2"
+trial3,零售,同步 V2 并合议,14,research.report,1,200,stop,19.297,6118,4553,10671,3935,"after,budget,v2"
+trial3,零售,同步 V2 并合议,15,research.report,1,200,stop,49.718,4507,11376,15883,10649,"after,budget,v2"
+trial3,零售,同步 V2 并合议,16,forum.职业匹配,1,200,stop,7.781,830,1387,2217,1276,"after,budget,v2"
+trial3,零售,同步 V2 并合议,17,council.个人分析,1,200,stop,3.594,787,432,1219,345,"after,v2"
+trial3,零售,同步 V2 并合议,18,council.职业匹配,1,200,stop,3.969,1143,426,1569,322,"after,v2"
+trial3,零售,同步 V2 并合议,19,council.学习规划,1,200,stop,6.985,963,1116,2079,1022,"after,v2"
+trial3,零售,同步 V2 并合议,20,council.行业分析,1,200,stop,2.969,861,282,1143,192,
+trial3,零售,点名个人分析追问,1,intent.route,1,200,stop,3.516,342,508,850,489,budget
+trial3,预约,同步 V2 并合议,1,path.design,1,200,stop,25.906,2535,6236,8771,4936,"after,budget,v2"
+trial3,预约,同步 V2 并合议,2,path.design,1,200,stop,9.688,1690,1689,3379,1215,"after,budget,v2"
+trial3,预约,同步 V2 并合议,3,path.design,1,200,stop,7.843,1691,1662,3353,1159,"after,budget,v2"
+trial3,预约,同步 V2 并合议,4,site_search,,200,,1.688,,,,,
+trial3,预约,同步 V2 并合议,5,site_search,,200,,1.75,,,,,
+trial3,预约,同步 V2 并合议,6,site_search,,200,,0.937,,,,,
+trial3,预约,同步 V2 并合议,7,path.resources,1,200,stop,19.125,4405,5070,9475,4100,
+trial3,预约,同步 V2 并合议,8,forum.学习规划,1,200,stop,6.609,834,747,1581,595,"after,budget,v2"
+trial3,预约,同步 V2 并合议,9,forum.职业匹配,1,200,stop,12.047,953,1018,1971,905,"after,budget,v2"
+trial3,预约,同步 V2 并合议,10,council.个人分析,1,200,stop,7.203,830,305,1135,232,"after,v2"
+trial3,预约,同步 V2 并合议,11,council.职业匹配,1,200,stop,9.797,1089,930,2019,817,"after,v2"
+trial3,预约,同步 V2 并合议,12,council.行业分析,1,200,stop,10.718,1026,1030,2056,932,
+trial3,预约,同步 V2 并合议,13,council.学习规划,1,200,stop,8.25,949,496,1445,413,"after,v2"
+trial3,预约,点名个人分析追问,1,intent.route,1,200,stop,3.75,343,541,884,518,budget
+trial3,检索,复核时补充材料并重评,1,personal.plan,1,200,stop,5.188,448,1047,1495,983,"review_private,after"
+trial3,检索,复核时补充材料并重评,2,personal.profile,1,200,stop,30.61,1798,6893,8691,5961,"review_private,after"
+trial3,检索,复核时补充材料并重评,3,personal.review,1,200,stop,13.531,904,2718,3622,2514,
+trial3,检索,复核时补充材料并重评,4,personal.review,1,200,stop,2.406,592,215,807,117,
+trial3,检索,复核时补充材料并重评,5,solo.profile,1,200,stop,21.422,1197,5231,6428,4185,"review_private,before,after,v1"
+trial3,检索,同步 V2 并合议,1,path.design,1,200,stop,37.844,2407,7110,9517,5845,"after,budget,v2"
+trial3,检索,同步 V2 并合议,2,path.design,1,200,stop,9.265,1694,1760,3454,1267,"after,budget,v2"
+trial3,检索,同步 V2 并合议,3,path.design,1,200,stop,8.641,1686,1899,3585,1364,"after,budget,v2"
+trial3,检索,同步 V2 并合议,4,site_search,,200,,3.0,,,,,
+trial3,检索,同步 V2 并合议,5,site_search,,200,,2.875,,,,,
+trial3,检索,同步 V2 并合议,6,path.resources,1,200,stop,20.953,2854,5263,8117,4490,
+trial3,检索,同步 V2 并合议,7,forum.学习规划,1,200,stop,8.36,782,1426,2208,1289,"after,budget,v2"
+trial3,检索,同步 V2 并合议,8,forum.职业匹配,1,200,stop,6.031,886,1129,2015,974,"after,budget,v2"
+trial3,检索,同步 V2 并合议,9,council.个人分析,1,200,stop,4.641,825,165,990,80,"after,v2"
+trial3,检索,同步 V2 并合议,10,council.职业匹配,1,200,stop,6.0,812,382,1194,284,"after,v2"
+trial3,检索,同步 V2 并合议,11,council.行业分析,1,200,stop,8.437,1152,967,2119,871,
+trial3,检索,同步 V2 并合议,12,council.学习规划,1,200,stop,6.015,982,350,1332,249,"after,v2"
+trial3,检索,点名个人分析追问,1,intent.route,1,200,stop,2.312,343,313,656,289,budget

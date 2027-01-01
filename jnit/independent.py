@@ -40,23 +40,35 @@ def task_evidence(e,task):
 
 
 def profile(model,task,session,reply):
+    from .profiles import identify
+    previous = getattr(session, "previous_profile", None)
     ev,trace=collect(session,task,existing=reply.personal.get("sources",[]),trace=reply.personal.get("trace"))
     task_evidence(ev,task)
+    for i, skill in enumerate((previous or {}).get("skills", []), 1):
+        if skill.get("level") != "未展示":
+            ev["rows"].append(dict(id=f"U{i}", kind="上版草稿", location="上版能力，未经本轮核验",
+                                   quote=skill["name"] + " · " + skill["basis"]))
     rows={r["id"]:r["quote"] for r in ev["rows"]}
-    if not ev["stats"]["selected"] and not re.search("负责|做过|实现|担任|完成|参与|开发",task):
+    if not previous and not ev["stats"]["selected"] and not re.search("负责|做过|实现|担任|完成|参与|开发",task):
         reply.answer="请上传一份项目说明、代码或实验记录，或者写下你负责的工作和可核对的结果。"
         return attach(reply,dict(code="P01",title="个人能力核验与简历建议",target="需要项目依据",
                   lead=reply.answer,next="例如，给出你写的查询和一组预期输出。",refs=["U0"],
                   projects=[],skills=[],resume=[],interview=[],evidence=ev,checks=[("项目材料或明确分工",False)]))
     valid=set(rows)|{c["id"] for c in ev["calculations"]}
     data=dict(用户目标=short(task,1000),材料=packet(ev,520))
-    dto=workflow_ask(model,"solo.profile",PROFILE,data,dict(data,材料=packet(ev,260)))
+    prompt = PROFILE
+    if previous:
+        data["上版草稿"] = {key: [{k: v for k,v in row.items() if k not in ("item_id","refs")}
+                               for row in previous.get(key, [])] for key in ("skills","resume","projects","interview")}
+        data["本次修改"] = task[-1000:]
+        prompt += "\n结合上版草稿修订，保留无关内容。U0 是本轮输入，U1 起为上版能力，仅以 U 为依据时按自述处理。不得据此推断独立开发。"
+    dto=workflow_ask(model,"solo.profile",prompt,data,dict(data,材料=packet(ev,260)))
     projects=records(dto.get("projects"),("name","context","work","outcome"),valid,3)
     skills=records(dto.get("skills"),("name","level","basis","test"),valid,9)
     resume=records(dto.get("resume"),("text","boundary"),valid,3)
     interview=records(dto.get("interview"),("question","demo"),valid,4)
     def assigned(refs):
-        return [m[0] for ref in refs if ref!="U0" for m in re.finditer(
+        return [m[0] for ref in refs if not ref.startswith("U") for m in re.finditer(
             r"(?:本人|我)(?:的职责是|承担|负责|编写|实现|开发|设计|完成|参与|独立|主要|在.{1,12}负责)[^。！？；，\n]{2,85}",rows.get(ref,""))]
     def ownership(refs):
         return bool(assigned(refs))
@@ -67,8 +79,8 @@ def profile(model,task,session,reply):
             s['refs']=[]
         elif s["level"]=="本人分工" and not ownership(s["refs"]):
             s["level"]="项目证据"
-        if s['refs']==["U0"]:s["level"]="自述"
-        if s["level"]=="团队分工" and not any(re.search("队友|同学|组员|其他成员|由.{1,10}负责",rows.get(i,"")) for i in s["refs"]):
+        if s["refs"] and all(ref.startswith("U") for ref in s["refs"]):s["level"]="自述"
+        if s["level"]=="团队分工" and not any(re.search("队友|队员|同学|组员|其他成员|由.{1,10}负责",rows.get(i,"")) for i in s["refs"]):
             s["level"]="项目证据"
         if s["level"]=="本人分工" and re.search("手工校验|手工核对",s["basis"]) and not any("校验" in x or "核对" in x for x in assigned(s["refs"])):
             s["level"]="项目证据"
@@ -96,7 +108,7 @@ def profile(model,task,session,reply):
              projects=projects,skills=skills,resume=resume,interview=interview,evidence=ev,checks=checks)
     reply.personal['trace']=trace
     reply.answer=out["lead"]+"\n\n"+"\n\n".join("**"+s["name"]+"**　"+s["basis"]+"　"+s["test"] for s in skills)
-    return attach(reply,out)
+    return attach(reply,identify(out, previous))
 
 
 def attach(reply,out):

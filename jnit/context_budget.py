@@ -103,7 +103,7 @@ def learning_input(task, history, dispatch, *, reduced=False):
     return data
 
 
-def workflow_ask(model, stage, system, data, smaller):
+def workflow_ask(model, stage, system, data, smaller, *, incremental=None):
     if stage.startswith("path."):
         from .advisors import instructions
         system = instructions("学习规划") + system
@@ -117,6 +117,6 @@ def workflow_ask(model, stage, system, data, smaller):
                 if ident and hasattr(model, "__dict__"):
                     model._plan_checkpoint = saved
             return plan_parts(lambda prompt, full, short: model.ask_bounded(stage, prompt, full, short),
-                              system, data, smaller, saved)
+                              system, data, smaller, saved, incremental)
         return model.ask_bounded(stage, system, data, smaller)
     return model.ask(system, data)

@@ -185,7 +185,13 @@ class Coordinator:
         result=[]
         for task in self.tasks.values():
             if task['status']!='pending':continue
-            if all(self.tasks[d]['status'] in ('done','resolved') for d in task['depends_on']):result.append(task)
+            # A bounded peer lookup gates the reply until it returns. With
+            # partial coverage the speaker can still explain the evidence gap.
+            deps = (self.tasks[d] for d in task['depends_on'])
+            if all(dep['status'] in ('done','resolved') or
+                   (task.get('op')=='exchange' and dep.get('peer_probe') and dep['status']=='partial')
+                   for dep in deps):
+                result.append(task)
         return result
 
     def choose(self,model):

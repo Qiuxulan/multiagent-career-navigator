@@ -10,6 +10,8 @@ from flask import Flask, jsonify, request
 
 from jnit.cancellation import RunStopped, bind_stop_event, check_stop
 from jnit.agents import ROLES
+from jnit import profiles
+from jnit import profile_impact
 from jnit.dialog import Room
 from jnit.report_versions import project
 from jnit.learning import want_review
@@ -33,6 +35,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
     archive=Path(__file__).resolve().parent/"runs"/"rooms"
     if archive_dir is not None:archive=Path(archive_dir)
     persistent=model_factory is Model or archive_dir is not None
+    profile_store = profiles.ProfileStore(archive)
     archive_lock=Lock()
     def persist(job_id):
         with archive_lock:save_public(job_id)
@@ -42,13 +45,17 @@ def create_app(model_factory=Model, *, archive_dir=None):
             if job_id not in jobs:return
             data=deepcopy(dict(jobs[job_id],**inboxes[job_id].view()))
         try:
-            archive.mkdir(parents=True,exist_ok=True)
-            target=archive/(job_id+".json")
-            tmp=target.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data,ensure_ascii=False),"utf-8")
-            tmp.replace(target)
+            write_archive(job_id, data)
         except (TypeError,OSError):
             app.logger.warning("本地历史保存失败")
+
+    def write_archive(job_id, data):
+        archive.mkdir(parents=True,exist_ok=True)
+        target=archive/(job_id+".json")
+        tmp=target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data,ensure_ascii=False),"utf-8")
+        tmp.replace(target)
+
     # Only the live cache is bounded. Older requests are reopened by exact ID.
     from jnit.history import ancestors
     import re
@@ -162,7 +169,47 @@ def create_app(model_factory=Model, *, archive_dir=None):
                 job.update(inboxes[job_id].view())
         if job is None:
             return jsonify(error="这次讨论已不存在，请新建讨论"), 404
+        # The personal engine's local cache filename is never a UI resource.
+        # Strip it from both live and reopened runs without editing the archive.
+        for turn in job.get("turns", []) + job.get("context", []):
+            if isinstance(turn.get("personal"), dict):
+                turn["personal"].pop("artifact", None)
+        if job.get("profile_family") and job["status"] == "single_completed":
+            job["confirmed_profile"] = profile_store.published(job_id)
+        if job.get("profile_thread"):
+            job["profile_head"] = profile_store.head(job["profile_thread"])
         return jsonify(job)
+
+    @app.post("/api/runs/<job_id>/profile")
+    def confirm_profile(job_id):
+        data = request.get_json(silent=True)
+        with lock:
+            job = reopen(job_id)
+            if not (job and job.get("profile_family") and job["status"] == "single_completed"
+                    and profiles.document(job) and isinstance(data, dict)):
+                return jsonify(error="请选择已完成的个人分析草稿"), 422
+            try:
+                return jsonify(profile_store.publish(job, data.get("items")))
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 422
+
+    @app.post("/api/runs/<job_id>/profile-preview")
+    def preview_profile(job_id):
+        data = request.get_json(silent=True)
+        with lock:
+            target = reopen(job_id)
+            if not (target and target.get("profile_snapshot") and isinstance(data, dict)
+                    and isinstance(data.get("snapshot_id"), str)):
+                return jsonify(error="请选择带有画像的原讨论"), 422
+            try:
+                snapshot = profile_store.resolve(data["snapshot_id"], target)
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 409
+            old = target["profile_snapshot"]
+            return jsonify(before=old["version"], after=snapshot["version"],
+                           impact=profile_impact.impact(target,snapshot),
+                           changes=profiles.changes(old, snapshot),
+                           reusable=list(dict.fromkeys(r["role"] for r in profiles.reusable_research(target))))
 
     @app.post("/api/runs/<job_id>/messages")
     def messages(job_id):
@@ -222,11 +269,16 @@ def create_app(model_factory=Model, *, archive_dir=None):
         if data.get('start_analysis') is not True:
             return jsonify(error='请先检查资料清单，再点击开始分析。添加资料不会触发读取。'),400
         goal, role = data.get("goal"), data.get("role")
+        action = data.get("profile_action")
+        if action not in (None, "edit", "review", "import", "sync"):
+            return jsonify(error="未知画像操作"), 422
         if data.get("share_origin"):return jsonify(error="请直接在群里补充"),400
         if role and (data.get("mention") or data.get("reply_key")):return jsonify(error="独立任务不接受群聊点名"),400
         if "intent_router" in data and type(data["intent_router"]) is not bool:
             return jsonify(error="意图识别开关应为布尔值"),400
         policy=data.get("policy","quality" if persistent else None)
+        if action and (not persistent or policy != "quality" or data.get("restart") or data.get("mention")):
+            return jsonify(error="画像操作只支持默认工作台模式"), 422
         if policy not in (None,"fixed","staged","evidence","quality"):
             return jsonify(error="未知调度策略"),400
         turns, parent_id = data.get("max_turns", 20), data.get("parent_id")
@@ -259,6 +311,51 @@ def create_app(model_factory=Model, *, archive_dir=None):
             previous = reopen(parent_id) if parent_id else None
             if parent_id and previous is None:
                 return jsonify(error="原讨论已不存在，请新建讨论"), 404
+            if previous and role != previous.get("solo"):
+                return jsonify(error="切换角色请新建任务，或使用已确认的画像"), 422
+            local_doc = None
+            review_target = None
+            snapshot = None
+            research = []
+            try:
+                if action == "review":
+                    source_id = data.get("review_target")
+                    source = reopen(source_id) if isinstance(source_id, str) else None
+                    if not (role == profiles.PERSONAL and not previous and source and source.get("profile_snapshot")
+                            and profile_store.head(source["profile_thread"]) == source_id):
+                        raise ValueError("请从最新的画像讨论开始独立复核")
+                    review_target = source_id
+                    local_doc = profiles.draft(source["profile_snapshot"])
+                    raw_resources, materials, names = [], None, ""
+                elif action == "edit":
+                    if role != profiles.PERSONAL or not profiles.document(previous):
+                        raise ValueError("请选择已有的个人分析")
+                    local_doc = profiles.edit_document(profiles.document(previous), data.get("edit"))
+                    if previous.get("review_target") and data["edit"].get("add") is True:
+                        # Re-assessment can split a shared skill into narrower rows.
+                        # Re-adding its unique original name restores its identity.
+                        key = previous["review_target"]
+                        base = jobs.get(key) or disk_job(key)
+                        if base and base.get("profile_snapshot"):
+                            profiles.restore_added_identity(local_doc,base["profile_snapshot"])
+                elif action in ("import", "sync"):
+                    if role or (action == "import" and previous) or (action == "sync" and not previous):
+                        raise ValueError("请选择正确的共同讨论")
+                    if not isinstance(data.get("snapshot_id"), str):
+                        raise ValueError("请选择已确认的画像")
+                    snapshot = profile_store.resolve(data["snapshot_id"], previous)
+                    if previous:
+                        research = profiles.reusable_research(previous)
+                        sites = previous.get("site_settings", {})
+                        raw_resources, materials, names = previous["resources"], None, previous.get("names","")
+                    else:
+                        raw_resources, materials, names = [], None, ""
+                elif previous and previous.get("profile_thread") and not data.get("restart"):
+                    if profile_store.head(previous["profile_thread"]) != parent_id:
+                        raise ValueError("请返回最新的画像讨论继续，历史版本仅供查看")
+                    snapshot = previous["profile_snapshot"]
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 409
             if previous and 'site_settings' not in data:
                 sites = previous.get('site_settings', {})
             model.site_settings = sites
@@ -290,13 +387,8 @@ def create_app(model_factory=Model, *, archive_dir=None):
             root=old.get("root_goal",old.get("goal",goal))
             target=data.get("mention") or ""
             if not isinstance(target,str) or (target and target not in ROLES):return jsonify(error="指定顾问无效"),400
-            if previous and role!=previous.get("solo") and (previous.get("solo") or role):
-                previous=None
-                parent=None
-                root=goal
-                context=[]
-                prior_personal=None
-                old={}
+            if data.get("restart"):
+                parent = None
             use_router = False if role else data.get("intent_router",
                 old.get("intent_router",getattr(model,"intent_router",False)))
             model.intent_router = use_router
@@ -317,10 +409,23 @@ def create_app(model_factory=Model, *, archive_dir=None):
             if incremental and scoped and (not carried or (not strategy and not any(t["artifact"].get("learning",{}).get("routes") for t in carried))):
                 scoped=False
                 carried=[]
+            previous_doc = None
             resume_study=(previous and role=="学习规划" and not data.get("restart")
                           and previous.get("status")=="single_completed" and sites==old.get("site_settings")
                           and (before<=after or want_review(goal)))
-            if previous and role in ("职业匹配","行业分析") and not data.get("restart") and previous.get("status")=="single_completed":
+            if action == "sync":
+                # Keep the public goal and constraints, but discard the superseded
+                # profile, recommendations and plan before scheduling a revision.
+                scoped = False
+                carried, context, prior_personal = [], [], None
+                parent = None
+            elif (previous and role == profiles.PERSONAL and not data.get("restart")
+                  and before <= after and (not old.get("names") or names == old["names"])
+                  and profiles.document(old)):
+                previous_doc = profiles.document(old)
+                context = previous["turns"][-1:]
+                root = goal
+            elif previous and role in ("职业匹配","行业分析") and not data.get("restart") and previous.get("status")=="single_completed":
                 context=previous["turns"][-1:] if sites==old.get("site_settings") else []
                 prior_personal=None
                 root=root+"\n本轮变更："+goal
@@ -337,7 +442,11 @@ def create_app(model_factory=Model, *, archive_dir=None):
                 prior_personal=None
                 if not data.get("restart"):root=root+"\n本轮变更："+goal
             start_goal=root if previous and policy=="quality" and not data.get("restart") else (root if scoped else goal)
-            box=inboxes[job_id]=Room(start_goal,parent.view()['shared_updates'] if parent else None,solo=role,parent=parent)
+            updates = old.get("shared_updates", []) if action=="sync" else (parent.view()["shared_updates"] if parent else None)
+            box=inboxes[job_id]=Room(start_goal,updates,solo=role,parent=parent)
+            if action == "sync":
+                box.receipts = deepcopy(old.get("feedback", []))
+                box.prior = deepcopy(box.receipts)
             pace=data.get("pace","auto")
             box.pace=pace if pace in ("auto","guided","confirm") else "auto"
             change=None
@@ -361,6 +470,18 @@ def create_app(model_factory=Model, *, archive_dir=None):
                                 status="running", turns=[], calls=[], context=context, materials=materials, resources=resources, names=names,
                                 created=datetime.now().isoformat(timespec="seconds"),
                                 active_role=role or target or (change or {}).get("owner") or "个人分析", active_task=goal.strip())
+            job = jobs[job_id]
+            if role == profiles.PERSONAL and persistent:
+                family = (source["profile_snapshot"]["family"] if review_target else
+                          old.get("profile_family") if previous_doc else None)
+                job.update(profile_family=family or uuid4().hex,
+                           review_target=review_target or (old.get("review_target") if previous_doc else None))
+            if snapshot:
+                job.update(profile_snapshot=snapshot, profile_thread=old.get("profile_thread",job_id),
+                           profile_operation=action or "continue")
+                if action == "sync":
+                    job["profile_changes"] = profiles.changes(old["profile_snapshot"],snapshot)
+                    job["profile_impact"] = profile_impact.impact(old,snapshot)
 
         def execute(change=change,version=version):
             bind_stop_event(stop)
@@ -385,6 +506,12 @@ def create_app(model_factory=Model, *, archive_dir=None):
             try:
                 check_stop()
                 personal = PersonalSession(resources=resources, names=names, state=prior_personal)
+                personal.previous_profile = previous_doc
+                personal.local_profile = local_doc
+                personal.shared_profile = snapshot
+                personal.shared_research = research
+                if action=="sync":
+                    personal.route_candidates=profile_impact.candidates(old,job["profile_impact"])
                 result = run(model, box.goal.strip(), role=role, max_turns=turns,prior=carried,
                              context=context, on_start=started, on_turn=received, on_recovery=recovery, personal=personal,
                              inbox=box,policy=policy,strategy=strategy,
@@ -446,9 +573,28 @@ def create_app(model_factory=Model, *, archive_dir=None):
                 if strategy and result.get("report") and not role:
                     from jnit.edition import prepare
                     prepare(result,old,change,scoped)
-                with lock:
+                # Same lock order as persist(). Publish a head only after its
+                # completed archive is readable, including immediately on restart.
+                with archive_lock, lock:
                     check_stop()
-                    jobs[job_id].update(result, revision=result.get("revision",version),active_role=None, active_task=None)
+                    final = dict(result, revision=result.get("revision",version), active_role=None, active_task=None)
+                    if action=="sync":
+                        routes=profile_impact.last_plan(result).get("routes",[])
+                        final["profile_impact"]=dict(job["profile_impact"],
+                            reused=[r["name"] for r in routes if r.get("dependencies",{}).get("reused")],
+                            generated=[r["name"] for r in routes if not r.get("dependencies",{}).get("reused")])
+                    if job.get("profile_family"):
+                        write_archive(job_id, {**job, **final, **box.view()})
+                    if snapshot and result["status"] in ("completed","needs_revision","turn_limit"):
+                        if action=="sync" and final["status"]=="completed":
+                            edition=result.get("report",{}).get("edition") or {}
+                            if not (edition.get("plan") or {}).get("valid"):
+                                final["status"]="needs_revision"
+                        final["profile_applied"] = final["status"]=="completed" or action!="sync"
+                        if final["profile_applied"]:
+                            write_archive(job_id, {**job, **final, **box.view()})
+                            profile_store.commit_group(job)
+                    job.update(final)
             except RunStopped:
                 return
             except Exception:

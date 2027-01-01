@@ -76,7 +76,19 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                     coordinator.group_no=max((t["artifact"].get("discussion_turn",t["turn"]) for t in carried),default=0)
                     restore_pending(coordinator,channel,prior_tasks)
             live.enqueue(coordinator,channel,channel.take())
+        elif cooperative and getattr(personal, "shared_profile", None):
+            from .profiles import seed_profile
+            if channel:
+                from .revisions import effective
+                coordinator.active_scopes = effective(channel.receipts)
+            carried = seed_profile(coordinator, personal.shared_profile, personal.shared_research)
+            if channel:
+                live.enqueue(coordinator, channel, channel.take())
         else:coordinator.opening(current)
+        imports = [t for t in carried if t.get("imported")]
+        if imports:
+            result["imports"] = imports
+            previous = [t for t in imports if t["role"] != "个人分析"] + previous
         if not checkpoint:active=coordinator.choose(model)
     while (role or active) and len(result['turns']) < (1 if role else max_turns):
         check_stop()
@@ -105,6 +117,9 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         start=perf_counter()
         if on_start:on_start((active or {}).get("executor",current),task)
         history={'用户目标':goal,'已有发言':discussion_view(previous+result['turns'])}
+        if cooperative and result.get("imports"):
+            from .profiles import visible_history
+            history["已有发言"] = visible_history(history["已有发言"], coordinator)
         if role:
             history["_independent"]=True
             if role in ("职业匹配","行业分析"):

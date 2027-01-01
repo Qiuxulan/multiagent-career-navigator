@@ -104,7 +104,8 @@ def learning_data(a, rows):
         budget={k:b[k] for k in ("weeks","weekly","reserve","available","confirmed")} if b else None,
         routes=[dict(**fields(t,"name goal risk"),hours=t["cost"]["hours"],minimum_weeks=t["cost"]["weeks"],
                      shortfall=t["cost"]["shortfall"],minutes=t["cost"]["components"],
-                     buffer_minutes=t["cost"]["buffer_minutes"]) for t in routes],
+                     buffer_minutes=t["cost"]["buffer_minutes"],deferred=strings(t.get("deferred")),
+                     original_minutes=t.get("original_minutes")) for t in routes],
         chosen=clean(r.get("name")), project=clean(r.get("project")), switch=clean(p.get("switch")),
         diagnosis=[dict(refs=strings(s.get("refs")), **fields(s,"name state why diagnose fail"))
                    for s in p.get("skills",[])],

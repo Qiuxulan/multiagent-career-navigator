@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import {progressView} from '../js/panel.js';
 import {dossier} from '../js/dossier.js';
 
+test('dossier keeps each imported self-report and its limitations',()=>{
+  const rows=['编写 SQL。手工校验表作者待确认','仅设计用例 <script>'].map((text,i)=>({
+    role:'个人分析',id:'A00F'+(i+1),profileItem:'private-id-'+i,kind:'self',text,title:'本人说明'
+  }));
+  const html=dossier({revision:2,edition:{plan:{valid:false},choice:'数据分析',checks:[],notes:[],proofs:[],
+    extra:[],focus:[],compare:[],opinions:[],selfReport:rows[1].id,sources:rows}});
+  assert.match(html,/手工校验表作者待确认/);
+  assert.match(html,/仅设计用例 &lt;script&gt;/);
+  assert.match(html,/未核验原始材料/);
+  assert.doesNotMatch(html,/private-id-|<script>/);
+});
+
 test('keeps every historical step, separates requests and escapes input',()=>{
   const a=Array.from({length:28},(_,i)=>({turn:i+1,role:'职业匹配',answer:'旧记录'+i}));
   const run={context:[{role:'用户',answer:'首段'},...a],goal:'<script>',turns:[

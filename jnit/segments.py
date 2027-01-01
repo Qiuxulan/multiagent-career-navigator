@@ -1,6 +1,6 @@
 """Bounded structured generation. Retain completed units across partial failures."""
 from copy import deepcopy
-from math import isfinite
+from math import ceil, isfinite
 
 from .model import ServiceUnavailable
 
@@ -136,6 +136,9 @@ def report_parts(model, system, payload, trace):
         )
         try:
             unit = dict(payload, 检索结果=batch)
+            if number>1 and payload.get("每条判断的product必选其一") and not payload.get("检索验收条件"):
+                unit["仅提取本批原文"]=True
+                prompt+="\n优先覆盖不同页面，逐项保留原句和限定词。缺乏直接支持时留空，严禁把加分项当硬要求。"
             value = web_fields(model, model.ask_research("report", prompt, unit), unit, trace)
             artifact = value.get("artifact") if isinstance(value, dict) else None
             if not isinstance(artifact, dict) or not isinstance(artifact.get("findings"), list):
@@ -185,17 +188,75 @@ def task_fields(t):
     return missing
 
 
-def plan_parts(ask, prompt, data, short, checkpoint=None):
+def net_minutes(limits):
+    """Invert learning.compute's whole-hour reserve without rounding it down."""
+    capacity = min(limits["weeks"] * max(1,round(limits["weekly"]*60)),
+                   int(round(limits["available"]*60)))
+    low, high = 0, capacity
+    while low < high:
+        mid=(low+high+1)//2
+        if mid + ceil(mid * limits["reserve"]/6000)*60 <= capacity:
+            low=mid
+        else:
+            high=mid-1
+    return low
+
+
+def effort(rows):
+    return sum(round(h*60) for t in rows for h in t["hours"])
+
+
+def fit_scope(ask, request, rows, allowance, section):
+    """One bounded attempt to change scope, never rescale a task estimate."""
+    if allowance<60 or not rows or effort(rows)<=allowance:
+        return rows
+    packet=dict(request, 原任务=rows, 可用净分钟=allowance)
+    prompt=('仅缩小当前任务范围，保持同一方向、最小可演示交付、验收和失败补救。'
+            '减少样本量或推迟非核心步骤，保留评测，严禁仅改小时数字。'
+            '新任务的四项小时数总和乘60不得超过可用净分钟。无法完成则返回原任务。'
+            '只输出 JSON {"routes":[{"tasks":[{"name":"任务","hours":[0.5,1,0.5,0.25],'
+            '"output":"交付","gate":"可复现验收","fail":"补救","refs":[]}],"deferred":"本期推迟的具体工作"}]}')
+    try:
+        revision=ask(prompt,packet,packet)["routes"][0]
+        tasks=revision["tasks"]
+        if (isinstance(tasks,list) and tasks and all(isinstance(t,dict) and not task_fields(t) for t in tasks)
+                and isinstance(revision.get("deferred"),str) and revision["deferred"].strip()
+                and 0 < effort(tasks) <= allowance
+                and any(t["hours"][2]>0 for t in tasks)
+                and {t["output"] for t in tasks}!={t["output"] for t in rows}):
+            section["deferred"]=revision["deferred"][:200]
+            section["original_minutes"]=effort(rows)
+            return tasks
+    except ServiceUnavailable:
+        raise
+    except (RuntimeError,ValueError,TypeError,KeyError,IndexError,AttributeError):
+        pass
+    return rows
+
+
+def plan_parts(ask, prompt, data, short, checkpoint=None, incremental=None):
     """Generate a small common plan first. Fill one route or missing task fields at a time."""
     outline = prompt + (
         "\n分步生成。本轮只给共用诊断、共同任务、检索词及各路线的 name、goal、project、risk，"
         "保留 pick 和 switch。各路线 tasks 暂填空数组，后续单独生成。"
     )
+    limits=data.get("本次预算",{})
+    cap=(net_minutes(limits) if isinstance(limits,dict) and "reserve_minutes" not in limits
+         and {"weeks","weekly","reserve","available"}<=limits.keys() else None)
+    if cap is not None:
+        outline+=f"\n每条路线独立可用净时间 {cap} 分钟（缓冲已扣除）。共同任务合计最多 {cap//3} 分钟。"
+        outline+="共同任务只含一个可复现的小基线。项目聚焦核心技能和异常复测，必要时缩小样本范围。不得虚压估时。"
     # Retain only this task's draft in the current model session. No disk or cross-user cache.
     checkpoint = {} if checkpoint is None else checkpoint
     plan = checkpoint.get("draft")
     if plan is None:
         plan = deepcopy(ask(outline, data, short))
+        if isinstance(plan.get("routes"),list):
+            for row in plan["routes"]:
+                if isinstance(row,dict):
+                    row.pop("dependencies",None)
+                    row.pop("original_minutes",None)
+        plan.pop("original_minutes",None)
     routes = plan.get("routes")
     if not isinstance(routes, list) or not routes or not all(isinstance(z, dict) for z in routes):
         raise ValueError("未取得学习路线提纲")
@@ -229,7 +290,10 @@ def plan_parts(ask, prompt, data, short, checkpoint=None):
             tasks = []
         tasks = [t if isinstance(t, dict) else {} for t in tasks]
         missing = {str(i): task_fields(t) for i, t in enumerate(tasks) if task_fields(t)}
-        if tasks and not missing:
+        if tasks and not missing and (route is None or cap is None or
+                                      effort(tasks)+effort(plan["shared"])<=cap or route.get("original_minutes")):
+            if route is None and cap is not None and effort(tasks)>cap//3:
+                plan["shared"]=fit_scope(ask,{"方向":"共同任务","用户目标":data.get("用户目标")},tasks,cap//3,plan)
             continue
         if route is None and not tasks:
             continue
@@ -243,10 +307,25 @@ def plan_parts(ask, prompt, data, short, checkpoint=None):
             '{"name":"任务","hours":[1,2,1,0],"output":"交付","gate":"验收","fail":"不通过时的行动","refs":[]}]}]}。'
             'hours 顺序为阅读、开发、评测、文档。仅填当前一个方向，给2至3项可验收任务，不重复共同任务。'
         )
+        if cap is not None:
+            shared=effort(plan["shared"]) if route is not None else 0
+            remaining=max(0,cap-shared) if route is not None else cap//3
+            request.update(共同任务已占分钟=shared,可用净分钟=remaining)
+            instruction+=f"\n当前专项任务合计最多 {remaining} 分钟，已扣除缓冲和共同任务。四项仍以小时填写，可用0.25小时粒度。"
+            instruction+="优先明确一项最小可交付成果、异常样本、对照和复测，保留失败补救。不能完成时如实估时，不得机械压缩。"
+        if tasks and not missing:
+            # Some outlines include fully specified tasks despite the empty-list
+            # instruction. Apply the same budget check without regenerating them.
+            route["tasks"]=fit_scope(ask,request,tasks,remaining,route)
+            continue
         if missing:
             request["缺失字段"] = missing
             request["待修任务"] = {i: tasks[int(i)] for i in missing}
             instruction += '仅修补缺失字段，在 tasks 中每项带原 index 整数，只填指定字段。'
+        if incremental and route is not None and not missing:
+            from .profile_impact import bind_route
+            if bind_route(route,request,*incremental,plan["shared"]):
+                continue
         patch = ask(instruction, request, request)
         section = patch["routes"][0]
         additions = section.get("tasks") if isinstance(section, dict) else None
@@ -267,5 +346,8 @@ def plan_parts(ask, prompt, data, short, checkpoint=None):
             route["tasks"] = tasks
         if not tasks or any(not isinstance(t, dict) or task_fields(t) for t in tasks):
             raise ValueError("学习任务尚缺必要字段")
+        if cap is not None:
+            section=route if route is not None else plan
+            section["tasks" if route is not None else "shared"]=fit_scope(ask,request,tasks,remaining,section)
     checkpoint.clear()
     return plan

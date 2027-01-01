@@ -23,6 +23,14 @@ def invoke(model, role, task, history, personal=None, dispatch=None):
     if role not in ROLES:
         raise ValueError("未知角色：" + role)
     if role == "个人分析" and personal is not None:
+        if history.get("_independent") and getattr(personal, "local_profile", None):
+            from .profiles import local_reply
+            return local_reply(personal.local_profile)
+        if history.get("_independent") and getattr(personal, "previous_profile", None):
+            from .profiles import rewrite_resume
+            edited = rewrite_resume(model, task, personal.previous_profile)
+            if edited:
+                return edited
         reply=personal.analyze(model, task, history)
         if history.get("_independent") and not dispatch and hasattr(model,"ask_bounded"):
             from .independent import profile
@@ -35,6 +43,8 @@ def invoke(model, role, task, history, personal=None, dispatch=None):
             ev,witness=study_input(personal,task)
             reply=learning(model,task,dict(history,_study=ev,_witness=witness),dispatch)
             return study_product(reply,ev,witness)
+        if dispatch and dispatch.get("intent")=="draft_path" and getattr(personal,"shared_profile",None):
+            history=dict(history,_route_candidates=getattr(personal,"route_candidates",[]))
         return learning(model,task,history,dispatch)
     if dispatch and dispatch["intent"] in ("audit_plan","audit_fit","audit_recommendation","finalize_recommendation","revise_candidates"):
         from .team import review

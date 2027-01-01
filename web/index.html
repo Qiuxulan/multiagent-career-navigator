@@ -9,6 +9,7 @@
   <link rel="stylesheet" id="delivery-css" href="/assets/deliveries.css">
   <script type="module" src="/assets/app.js"></script>
   <link rel="stylesheet" href="/assets/reading.css">
+  <link rel="stylesheet" href="/assets/profile.css">
 </head>
 <body>
   <div class="app-ribbon" aria-hidden="true"></div>
@@ -255,6 +256,7 @@
             <button id="new-replies" type="button" hidden></button>
             <div id="decision-gate" hidden><span role="status" id="gate-copy"></span> <button type="button" id="release">现在合议</button></div>
             <div class="composer-shell">
+              <aside id="profile-bar" hidden aria-label="个人画像"></aside>
               <div class="material-bar" id="material-bar">
                 <div class="material-bar-top">
                   <div class="material-quick-actions">
@@ -410,6 +412,12 @@
 
   <!-- Private Advisor Inbox Dialog -->
   <!-- Site Search Allowlist Dialog -->
+  <dialog id="profile-dialog" aria-labelledby="profile-title">
+    <header><h2 id="profile-title">个人画像</h2><button type="button" class="top-btn" id="profile-close">关闭</button></header>
+    <div id="profile-body"></div>
+    <p id="profile-error" role="alert" hidden></p>
+    <footer id="profile-actions"></footer>
+  </dialog>
   <dialog class="modal-dialog" id="site-dialog" aria-labelledby="site-title">
     <div class="modal-header">
       <h2 id="site-title">指定检索网站</h2>

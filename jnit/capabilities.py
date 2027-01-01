@@ -251,6 +251,13 @@ def quarantine(c, a):
             continue
         if getattr(c,"cooperative",False) and f.get("provenance")=="用户自述":
             continue
+        # The exact public quotation can describe what an employer requires
+        # ("能独立完成"). It makes no assertion about this user's abilities.
+        if (a.get("imported") and a["role"] in (J,I) and n.get("state")=="supported"
+                and f.get("quote")==f["statement"] and n.get("source") in g.pages):
+            page = g.pages[n["source"]]
+            if page.get("url") and f["quote"] in page["text"]:
+                continue
         if not upgrade(f["statement"]):
             continue
         # There is no verified authorship source in the current personal ingestion contract.

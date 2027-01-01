@@ -20,6 +20,7 @@ function practice(p,resources){
     (p.project&&p.project!==p.name?para('项目背景　'+E(p.project)+'。'+(p.reduced?'本期仅验收下表列出的部分。':'')):'')+
     (requiresCustomers?para('数据前提　先核对稳定的客户标识、交易时间、金额及退款口径。缺少客户标识时，改用字段齐全的脱敏交易样本，或只验收订单去重和金额核对，暂缓客户分群与复购结论。','annotation'):'')+
     para((p.estimated?'按暂估时间':'按已确认时间')+'，'+p.weeks+' 周，每周 '+p.weekly+' 小时，共 '+p.hours+' 小时。完整路线预计 '+p.full+' 小时。'+(p.reduced?'本期按缩减后的任务验收。':'本期按完整路线执行。'))+
+    (p.deferred?.length?para('调整前的净任务估时为 '+minutes(p.originalMinutes)+'。本期推迟'+E(p.deferred.join('、'))+'。','annotation'):'')+
     table(['周次','投入 / 缓冲','交付','验收标准'],[11,23,33,33],p.weeksPlan.map(w=>[String(w.week),minutes(w.work)+'<br>＋'+minutes(w.slack),E(w.what),E(w.gate)]))+
     para('预计工作 '+minutes(p.total)+'，余下 '+minutes(p.spare)+' 用于返工或机动。'+(p.delay?'推迟'+E(p.delay)+'。':''))+
     para('复测应使用固定的输入样本，并分别记录预期输出、实际输出及差异。如运行环境无法复现，应提交依赖清单、失败日志及复现步骤。')+
@@ -82,9 +83,14 @@ export function dossier(report){
   if(long.length)compare+=title('长期能力迁移')+long.map(n=>para(formal(n.text)+refsOf(n.refs)+'。')).join('');
   body+=sheet('02　/　比较分析','方向选择与机会成本',compare);
   const self=src.get(x.selfReport);
+  const shared=byRole('个人分析').filter(r=>r.profileItem && r.kind==='self');
   let basis=title('个人贡献与项目成果');
-  if(self)basis+=para('本人陈述所涉及的分工为“'+E(self.text.replace(/^用户补充[：:]?/,'').replace(/^本人说明\s*/,''))+'”'+cite(self.id)+'。该陈述用于解释分工，项目指标按团队成果列示。');
-  else basis+=para('现有材料用于说明项目实现和验证方法，个人职责仍需结合分工记录或提交记录说明。','annotation');
+  if(shared.length){
+    basis+=para('以下为本人确认并共享的能力摘要。本次导入未核验原始材料，项目成果和个人贡献仍需分别核实。','annotation');
+    for(const row of shared)basis+=para(E(row.text)+cite(row.id));
+  }
+  if(self && !self.profileItem)basis+=para('本人陈述所涉及的分工为“'+E(self.text.replace(/^用户补充[：:]?/,'').replace(/^本人说明\s*/,''))+'”'+cite(self.id)+'。该陈述用于解释分工，项目指标按团队成果列示。');
+  else if(!shared.length)basis+=para('现有材料用于说明项目实现和验证方法，个人职责仍需结合分工记录或提交记录说明。','annotation');
   basis+=para([...new Set([...x.proofs,...byRole('个人分析').filter(r=>r.kind==='project').slice(0,3).map(v=>v.id)])].map(evidence).join(''));
   const diagnostics=x.diagnostics||[];
   if(diagnostics.length){

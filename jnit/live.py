@@ -371,11 +371,23 @@ def execute(model, t, h, personal):
               if f["id"] in h["协作状态"]["decision_refs"]]
         individual=[f for f in rows if f.get("provenance") in ("用户自述","材料自述","个人贡献")][:1]
         project=[f for f in rows if f not in individual and f.get("provenance") not in ("参考资料","用户自述","材料自述","个人贡献")][:2]
-        line=("关于分工，按用户自述「"+individual[0]["statement"][:90]+"」。" if individual else "目前还缺能把实现具体对应到你的分工说明或提交记录。")
+        if individual and individual[0].get("item_id"):
+            individual=[f for f in rows if f.get("item_id") and f.get("provenance")=="用户自述"]
+            line="已确认的分工自述为「"+"；".join(f["quote"] for f in individual)+"」。群内未核验原始材料。"
+        else:
+            line=("关于分工，按用户自述「"+individual[0]["statement"][:90]+"」。" if individual else "目前还缺能把实现具体对应到你的分工说明或提交记录。")
         if project:line+="项目材料能证明的是"+"。".join(f["statement"][:100].rstrip("。") for f in project)+"。"
         line+="面试时把项目结果和自己负责的动作分开讲。"
+        refs=[f["id"] for f in individual+project]
+        if old and re.search("工时|预算|每周|几周|多少小时|时间安排",text):
+            b=old["budget"]
+            label="正式预算" if {"weekly","weeks"}<=set(b.get("confirmed",[])) else "当前估算"
+            line+=f"{label}为 {b['weeks']} 周，每周 {b['weekly']:g} 小时，共 {b['available']:g} 小时。"
+            plan=next((a for a in reversed(h["协作状态"]["artifacts"]) if a.get("learning",{}).get("routes")),{})
+            refs.extend(f["id"] for f in plan.get("findings",[]) if f.get("product")=="L03"
+                        and f["id"] in h["协作状态"]["decision_refs"])
         reply=Reply(answer=line,artifact=dict(status="done",brief=line,verdict="保留原判",
-            findings=[dict(statement=line,state="assumed",evidence_refs=[f["id"] for f in individual+project])]))
+            findings=[dict(statement=line,state="assumed",evidence_refs=refs)]))
     elif op=="respond" and t.get("cooperative") and target==J and re.search("加分|优先项",text) and re.search("原文|举例|举一条",text):
         items=[]
         for a in reversed(h["协作状态"]["artifacts"]):

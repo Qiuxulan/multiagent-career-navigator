@@ -1,0 +1,514 @@
+﻿统计范围,批次,案例,步骤,存档前八位,序号,调用,尝试,模型,思考,首轮快速,校验或重试,HTTP,结果,秒,输入,输出,总Token,其中推理,正文标记
+基线,trial3,零售,个人分析,046283b7,1,personal.plan,1,deepseek-flash,,,,200,stop,8.172,523,1443,1966,1353,private before
+基线,trial3,零售,个人分析,046283b7,2,personal.profile,1,deepseek-flash,,,,200,stop,25.0,1981,5669,7650,4387,private before
+基线,trial3,零售,个人分析,046283b7,3,personal.review,1,deepseek-flash,,,,200,stop,3.734,1027,482,1509,262,
+基线,trial3,零售,个人分析,046283b7,4,personal.review,1,deepseek-flash,,,,200,length,22.735,939,5296,6235,5296,
+基线,trial3,零售,个人分析,046283b7,5,personal.review,2,deepseek-flash,,,,200,stop,6.078,964,1138,2102,1060,
+基线,trial3,零售,个人分析,046283b7,6,solo.profile,1,deepseek-flash,,,,200,stop,27.719,1092,5146,6238,4159,private before
+基线,trial3,零售,改写简历,c3794bd2,1,solo.rewrite,1,deepseek-flash,,,,200,stop,1.593,178,192,370,149,
+基线,trial3,零售,导入及合议,b6732c58,1,research.plan,1,deepseek-flash,,,,200,stop,9.312,1397,1976,3373,1708,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,2,site_search,,,,,,200,,4.266,,,,,
+基线,trial3,零售,导入及合议,b6732c58,3,site_search,,,,,,200,,4.421,,,,,
+基线,trial3,零售,导入及合议,b6732c58,4,site_search,,,,,,200,,4.344,,,,,
+基线,trial3,零售,导入及合议,b6732c58,5,site_search,,,,,,200,,2.515,,,,,
+基线,trial3,零售,导入及合议,b6732c58,6,site_search,,,,,,200,,2.563,,,,,
+基线,trial3,零售,导入及合议,b6732c58,7,site_search,,,,,,200,,2.609,,,,,
+基线,trial3,零售,导入及合议,b6732c58,8,research.report,1,deepseek-flash,,,,200,stop,27.734,4727,6126,10853,5329,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,9,research.report,1,deepseek-flash,,,,200,stop,45.859,4902,9879,14781,9070,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,10,research.report,1,deepseek-flash,,,,200,stop,29.625,3535,5970,9505,5295,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,11,research.plan,1,deepseek-flash,,,,200,stop,13.562,1869,2847,4716,2666,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,12,site_search,,,,,,200,,2.5,,,,,
+基线,trial3,零售,导入及合议,b6732c58,13,site_search,,,,,,200,,2.453,,,,,
+基线,trial3,零售,导入及合议,b6732c58,14,site_search,,,,,,200,,2.469,,,,,
+基线,trial3,零售,导入及合议,b6732c58,15,site_search,,,,,,200,,1.094,,,,,
+基线,trial3,零售,导入及合议,b6732c58,16,research.report,1,deepseek-flash,,,,200,stop,27.312,5599,6027,11626,5267,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,17,research.report,1,deepseek-flash,,,,200,stop,28.735,3777,6800,10577,6366,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,18,path.design,1,deepseek-flash,,,,200,stop,24.406,2503,6523,9026,4898,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,19,path.design,1,deepseek-flash,,,,200,stop,10.313,1781,1661,3442,1054,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,20,path.design,1,deepseek-flash,,,,200,stop,8.328,1778,1561,3339,1015,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,21,site_search,,,,,,200,,1.062,,,,,
+基线,trial3,零售,导入及合议,b6732c58,22,site_search,,,,,,200,,1.109,,,,,
+基线,trial3,零售,导入及合议,b6732c58,23,site_search,,,,,,200,,0.781,,,,,
+基线,trial3,零售,导入及合议,b6732c58,24,path.resources,1,deepseek-flash,,,,200,stop,19.125,3627,2065,5692,1911,
+基线,trial3,零售,导入及合议,b6732c58,25,forum.学习规划,1,deepseek-flash,,,,200,stop,7.782,794,716,1510,565,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,26,forum.职业匹配,1,deepseek-flash,,,,200,stop,5.563,897,713,1610,607,before budget v1
+基线,trial3,零售,导入及合议,b6732c58,27,council.个人分析,1,deepseek-flash,,,,200,stop,4.969,835,168,1003,77,before v1
+基线,trial3,零售,导入及合议,b6732c58,28,council.职业匹配,1,deepseek-flash,,,,200,stop,6.204,1158,556,1714,464,before v1
+基线,trial3,零售,导入及合议,b6732c58,29,council.行业分析,1,deepseek-flash,,,,200,stop,5.484,922,325,1247,234,
+基线,trial3,零售,导入及合议,b6732c58,30,council.学习规划,1,deepseek-flash,,,,200,stop,6.843,956,617,1573,519,before v1
+基线,trial3,零售,同步及合议,a8543f6b,1,path.design,1,deepseek-flash,,,,200,stop,25.484,2489,5555,8044,4153,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,2,path.design,1,deepseek-flash,,,,200,stop,16.719,1704,1754,3458,1350,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,3,path.design,1,deepseek-flash,,,,200,stop,8.469,1712,1644,3356,1107,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,4,site_search,,,,,,200,,2.016,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,5,site_search,,,,,,200,,1.969,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,6,site_search,,,,,,200,,0.984,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,7,path.resources,1,deepseek-flash,,,,200,stop,9.61,3365,2053,5418,1727,
+基线,trial3,零售,同步及合议,a8543f6b,8,forum.学习规划,1,deepseek-flash,,,,200,stop,3.718,797,495,1292,363,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,9,research.plan,1,deepseek-flash,,,,200,stop,17.234,2289,3555,5844,3295,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,10,site_search,,,,,,200,,6.297,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,11,site_search,,,,,,200,,6.453,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,12,site_search,,,,,,200,,2.422,,,,,
+基线,trial3,零售,同步及合议,a8543f6b,13,research.report,1,deepseek-flash,,,,200,stop,45.594,5805,9865,15670,9269,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,14,research.report,1,deepseek-flash,,,,200,stop,19.297,6118,4553,10671,3935,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,15,research.report,1,deepseek-flash,,,,200,stop,49.718,4507,11376,15883,10649,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,16,forum.职业匹配,1,deepseek-flash,,,,200,stop,7.781,830,1387,2217,1276,after budget v2
+基线,trial3,零售,同步及合议,a8543f6b,17,council.个人分析,1,deepseek-flash,,,,200,stop,3.594,787,432,1219,345,after v2
+基线,trial3,零售,同步及合议,a8543f6b,18,council.职业匹配,1,deepseek-flash,,,,200,stop,3.969,1143,426,1569,322,after v2
+基线,trial3,零售,同步及合议,a8543f6b,19,council.学习规划,1,deepseek-flash,,,,200,stop,6.985,963,1116,2079,1022,after v2
+基线,trial3,零售,同步及合议,a8543f6b,20,council.行业分析,1,deepseek-flash,,,,200,stop,2.969,861,282,1143,192,
+基线,trial3,零售,点名追问,599de96d,1,intent.route,1,deepseek-flash,,,,200,stop,3.516,342,508,850,489,budget
+基线,trial3,预约,个人分析,dbad3534,1,personal.plan,1,deepseek-flash,,,,200,stop,3.266,442,534,976,386,private before
+基线,trial3,预约,个人分析,dbad3534,2,personal.profile,1,deepseek-flash,,,,200,stop,19.109,1844,4234,6078,3202,private before
+基线,trial3,预约,个人分析,dbad3534,3,personal.review,1,deepseek-flash,,,,200,stop,5.578,971,1055,2026,925,
+基线,trial3,预约,个人分析,dbad3534,4,personal.review,1,deepseek-flash,,,,200,stop,2.906,493,248,741,166,
+基线,trial3,预约,个人分析,dbad3534,5,solo.profile,1,deepseek-flash,,,,200,stop,29.921,892,7091,7983,5832,private before
+基线,trial3,预约,改写简历,88dfc719,1,solo.rewrite,1,deepseek-flash,,,,200,stop,6.5,196,399,595,354,
+基线,trial3,预约,导入及合议,233f1fd3,1,research.plan,1,deepseek-flash,,,,200,length,23.25,1395,5096,6491,5074,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,2,research.plan,2,deepseek-flash,,,,200,stop,4.688,1419,721,2140,618,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,3,site_search,,,,,,200,,2.281,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,4,site_search,,,,,,200,,2.36,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,5,research.report,1,deepseek-flash,,,,200,length,75.266,4608,16933,21541,16888,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,6,research.report,2,deepseek-flash,,,,200,stop,22.734,4639,2266,6905,1933,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,7,research.report,1,deepseek-flash,,,,200,stop,45.375,4666,9089,13755,8243,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,8,research.report,1,deepseek-flash,,,,200,stop,26.906,3066,6205,9271,5331,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,9,personal.profile,1,deepseek-flash,,,,200,stop,18.703,2171,3723,5894,3251,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,10,research.plan,1,deepseek-flash,,,,200,stop,21.235,2120,3956,6076,3755,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,11,site_search,,,,,,200,,2.953,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,12,site_search,,,,,,200,,2.922,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,13,site_search,,,,,,200,,3.25,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,14,site_search,,,,,,200,,0.891,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,15,research.report,1,deepseek-flash,,,,200,stop,24.156,6888,5924,12812,5172,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,16,research.report,1,deepseek-flash,,,,200,stop,18.156,5046,4123,9169,3509,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,17,path.design,1,deepseek-flash,,,,200,stop,24.219,2678,5797,8475,4508,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,18,path.design,1,deepseek-flash,,,,200,stop,15.938,1651,2420,4071,1848,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,19,path.design,1,deepseek-flash,,,,200,stop,21.453,1650,3992,5642,3379,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,20,site_search,,,,,,200,,1.687,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,21,site_search,,,,,,200,,1.719,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,22,site_search,,,,,,200,,0.953,,,,,
+基线,trial3,预约,导入及合议,233f1fd3,23,path.resources,1,deepseek-flash,,,,200,stop,14.14,2192,2929,5121,2290,
+基线,trial3,预约,导入及合议,233f1fd3,24,forum.学习规划,1,deepseek-flash,,,,200,stop,4.25,820,683,1503,542,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,25,forum.职业匹配,1,deepseek-flash,,,,200,stop,15.171,907,3207,4114,3067,before budget v1
+基线,trial3,预约,导入及合议,233f1fd3,26,council.个人分析,1,deepseek-flash,,,,200,stop,8.172,795,248,1043,176,before v1
+基线,trial3,预约,导入及合议,233f1fd3,27,council.职业匹配,1,deepseek-flash,,,,200,stop,9.062,1020,548,1568,443,before v1
+基线,trial3,预约,导入及合议,233f1fd3,28,council.行业分析,1,deepseek-flash,,,,200,stop,9.515,1002,718,1720,634,
+基线,trial3,预约,导入及合议,233f1fd3,29,council.学习规划,1,deepseek-flash,,,,200,stop,8.797,935,581,1516,476,before v1
+基线,trial3,预约,同步及合议,2624defa,1,path.design,1,deepseek-flash,,,,200,stop,25.906,2535,6236,8771,4936,after budget v2
+基线,trial3,预约,同步及合议,2624defa,2,path.design,1,deepseek-flash,,,,200,stop,9.688,1690,1689,3379,1215,after budget v2
+基线,trial3,预约,同步及合议,2624defa,3,path.design,1,deepseek-flash,,,,200,stop,7.843,1691,1662,3353,1159,after budget v2
+基线,trial3,预约,同步及合议,2624defa,4,site_search,,,,,,200,,1.688,,,,,
+基线,trial3,预约,同步及合议,2624defa,5,site_search,,,,,,200,,1.75,,,,,
+基线,trial3,预约,同步及合议,2624defa,6,site_search,,,,,,200,,0.937,,,,,
+基线,trial3,预约,同步及合议,2624defa,7,path.resources,1,deepseek-flash,,,,200,stop,19.125,4405,5070,9475,4100,
+基线,trial3,预约,同步及合议,2624defa,8,forum.学习规划,1,deepseek-flash,,,,200,stop,6.609,834,747,1581,595,after budget v2
+基线,trial3,预约,同步及合议,2624defa,9,forum.职业匹配,1,deepseek-flash,,,,200,stop,12.047,953,1018,1971,905,after budget v2
+基线,trial3,预约,同步及合议,2624defa,10,council.个人分析,1,deepseek-flash,,,,200,stop,7.203,830,305,1135,232,after v2
+基线,trial3,预约,同步及合议,2624defa,11,council.职业匹配,1,deepseek-flash,,,,200,stop,9.797,1089,930,2019,817,after v2
+基线,trial3,预约,同步及合议,2624defa,12,council.行业分析,1,deepseek-flash,,,,200,stop,10.718,1026,1030,2056,932,
+基线,trial3,预约,同步及合议,2624defa,13,council.学习规划,1,deepseek-flash,,,,200,stop,8.25,949,496,1445,413,after v2
+基线,trial3,预约,点名追问,06210d4d,1,intent.route,1,deepseek-flash,,,,200,stop,3.75,343,541,884,518,budget
+基线,trial3,检索,个人分析,45cd5b4d,1,personal.plan,1,deepseek-flash,,,,200,stop,10.141,444,993,1437,906,private before
+基线,trial3,检索,个人分析,45cd5b4d,2,personal.profile,1,deepseek-flash,,,,200,stop,23.719,1792,6094,7886,5033,private before
+基线,trial3,检索,个人分析,45cd5b4d,3,personal.review,1,deepseek-flash,,,,200,stop,7.063,910,1000,1910,856,
+基线,trial3,检索,个人分析,45cd5b4d,4,personal.review,1,deepseek-flash,,,,200,stop,6.125,631,1110,1741,964,
+基线,trial3,检索,个人分析,45cd5b4d,5,solo.profile,1,deepseek-flash,,,,200,stop,24.344,1011,4976,5987,3767,private before
+基线,trial3,检索,改写简历,a21b766c,1,solo.rewrite,1,deepseek-flash,,,,200,stop,1.813,191,250,441,207,
+基线,trial3,检索,导入及合议,f6ae79a3,1,research.plan,1,deepseek-flash,,,,200,length,39.063,1398,5096,6494,5096,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,2,research.plan,2,deepseek-flash,,,,200,stop,11.234,1422,2136,3558,2022,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,3,site_search,,,,,,200,,2.922,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,4,site_search,,,,,,200,,2.906,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,5,research.report,1,deepseek-flash,,,,200,stop,22.688,4196,5173,9369,4355,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,6,research.report,1,deepseek-flash,,,,200,stop,41.219,4262,8878,13140,8200,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,7,research.report,1,deepseek-flash,,,,200,stop,25.328,2988,5818,8806,4892,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,8,personal.profile,1,deepseek-flash,,,,200,stop,13.312,2234,2660,4894,2345,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,9,research.plan,1,deepseek-flash,,,,200,stop,14.141,2036,1436,3472,1248,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,10,site_search,,,,,,200,,1.328,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,11,site_search,,,,,,200,,1.312,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,12,site_search,,,,,,200,,1.0,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,13,site_search,,,,,,200,,0.812,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,14,research.report,1,deepseek-flash,,,,200,stop,34.156,7054,7464,14518,6757,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,15,research.report,1,deepseek-flash,,,,200,stop,18.719,5313,4234,9547,3548,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,16,path.design,1,deepseek-flash,,,,200,length,35.406,2535,7696,10231,6515,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,17,path.design,2,deepseek-flash,,,,200,stop,27.25,2323,5736,8059,4559,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,18,path.design,1,deepseek-flash,,,,200,stop,12.906,1697,2313,4010,1819,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,19,path.design,1,deepseek-flash,,,,200,stop,11.641,1702,1553,3255,975,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,20,site_search,,,,,,200,,1.703,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,21,site_search,,,,,,200,,1.953,,,,,
+基线,trial3,检索,导入及合议,f6ae79a3,22,path.resources,1,deepseek-flash,,,,200,length,28.156,3336,5896,9232,5470,
+基线,trial3,检索,导入及合议,f6ae79a3,23,path.resources,2,deepseek-flash,,,,200,stop,9.469,1673,2135,3808,1475,
+基线,trial3,检索,导入及合议,f6ae79a3,24,forum.学习规划,1,deepseek-flash,,,,200,stop,3.454,775,500,1275,382,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,25,forum.职业匹配,1,deepseek-flash,,,,200,stop,7.5,838,1229,2067,1138,before budget v1
+基线,trial3,检索,导入及合议,f6ae79a3,26,council.个人分析,1,deepseek-flash,,,,200,stop,3.297,788,173,961,85,before v1
+基线,trial3,检索,导入及合议,f6ae79a3,27,council.职业匹配,1,deepseek-flash,,,,200,stop,5.953,783,763,1546,667,before v1
+基线,trial3,检索,导入及合议,f6ae79a3,28,council.行业分析,1,deepseek-flash,,,,200,stop,11.25,1126,1043,2169,951,
+基线,trial3,检索,导入及合议,f6ae79a3,29,council.学习规划,1,deepseek-flash,,,,200,stop,10.907,973,1589,2562,1493,before v1
+基线,trial3,检索,带材料重评,2d1ff8bf,1,personal.plan,1,deepseek-flash,,,,200,stop,5.188,448,1047,1495,983,review_private after
+基线,trial3,检索,带材料重评,2d1ff8bf,2,personal.profile,1,deepseek-flash,,,,200,stop,30.61,1798,6893,8691,5961,review_private after
+基线,trial3,检索,带材料重评,2d1ff8bf,3,personal.review,1,deepseek-flash,,,,200,stop,13.531,904,2718,3622,2514,
+基线,trial3,检索,带材料重评,2d1ff8bf,4,personal.review,1,deepseek-flash,,,,200,stop,2.406,592,215,807,117,
+基线,trial3,检索,带材料重评,2d1ff8bf,5,solo.profile,1,deepseek-flash,,,,200,stop,21.422,1197,5231,6428,4185,review_private before after v1
+基线,trial3,检索,同步及合议,fa624183,1,path.design,1,deepseek-flash,,,,200,stop,37.844,2407,7110,9517,5845,after budget v2
+基线,trial3,检索,同步及合议,fa624183,2,path.design,1,deepseek-flash,,,,200,stop,9.265,1694,1760,3454,1267,after budget v2
+基线,trial3,检索,同步及合议,fa624183,3,path.design,1,deepseek-flash,,,,200,stop,8.641,1686,1899,3585,1364,after budget v2
+基线,trial3,检索,同步及合议,fa624183,4,site_search,,,,,,200,,3.0,,,,,
+基线,trial3,检索,同步及合议,fa624183,5,site_search,,,,,,200,,2.875,,,,,
+基线,trial3,检索,同步及合议,fa624183,6,path.resources,1,deepseek-flash,,,,200,stop,20.953,2854,5263,8117,4490,
+基线,trial3,检索,同步及合议,fa624183,7,forum.学习规划,1,deepseek-flash,,,,200,stop,8.36,782,1426,2208,1289,after budget v2
+基线,trial3,检索,同步及合议,fa624183,8,forum.职业匹配,1,deepseek-flash,,,,200,stop,6.031,886,1129,2015,974,after budget v2
+基线,trial3,检索,同步及合议,fa624183,9,council.个人分析,1,deepseek-flash,,,,200,stop,4.641,825,165,990,80,after v2
+基线,trial3,检索,同步及合议,fa624183,10,council.职业匹配,1,deepseek-flash,,,,200,stop,6.0,812,382,1194,284,after v2
+基线,trial3,检索,同步及合议,fa624183,11,council.行业分析,1,deepseek-flash,,,,200,stop,8.437,1152,967,2119,871,
+基线,trial3,检索,同步及合议,fa624183,12,council.学习规划,1,deepseek-flash,,,,200,stop,6.015,982,350,1332,249,after v2
+基线,trial3,检索,点名追问,cb576110,1,intent.route,1,deepseek-flash,,,,200,stop,2.312,343,313,656,289,budget
+额外,opt1,零售,个人分析,be2060e0,1,personal.plan,1,deepseek-flash,high,,,200,stop,4.547,523,802,1325,638,private before
+额外,opt1,零售,个人分析,be2060e0,2,personal.profile,1,deepseek-flash,high,,,200,stop,23.625,1981,5338,7319,4353,private before
+额外,opt1,零售,个人分析,be2060e0,3,personal.review,1,deepseek-flash,high,,,200,stop,3.828,831,701,1532,422,
+额外,opt1,零售,个人分析,be2060e0,4,personal.review,1,deepseek-flash,high,,,200,stop,4.375,689,787,1476,676,
+额外,opt1,零售,个人分析,be2060e0,5,solo.profile,1,deepseek-flash,high,,,200,stop,24.704,1092,5615,6707,4411,private before
+额外,opt1,零售,改写简历,80488df9,1,solo.rewrite,1,deepseek-flash,high,,,200,stop,2.344,171,343,514,312,
+额外,opt1,零售,导入及合议,c6915167,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.578,1372,247,1619,0,before budget v1
+额外,opt1,零售,导入及合议,c6915167,2,site_search,,,,,,200,,1.453,,,,,
+额外,opt1,零售,导入及合议,c6915167,3,site_search,,,,,,200,,1.391,,,,,
+额外,opt1,零售,导入及合议,c6915167,4,site_search,,,,,,200,,1.406,,,,,
+额外,opt1,零售,导入及合议,c6915167,5,site_search,,,,,,200,,1.36,,,,,
+额外,opt1,零售,导入及合议,c6915167,6,site_search,,,,,,200,,1.172,,,,,
+额外,opt1,零售,导入及合议,c6915167,7,site_search,,,,,,200,,1.36,,,,,
+额外,opt1,零售,导入及合议,c6915167,8,research.report,1,deepseek-flash,high,,,200,stop,19.235,5098,4686,9784,3841,before budget v1
+额外,opt1,零售,导入及合议,c6915167,9,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,3.781,5255,746,6001,0,before budget v1
+额外,opt1,零售,导入及合议,c6915167,10,research.report,2,deepseek-flash,high,,,200,stop,42.625,5280,9168,14448,8573,before budget v1
+额外,opt1,零售,导入及合议,c6915167,11,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,3.078,3517,538,4055,0,before budget v1
+额外,opt1,零售,导入及合议,c6915167,12,research.report,2,deepseek-flash,high,,,200,stop,14.11,3542,3095,6637,2497,before budget v1
+额外,opt1,零售,导入及合议,c6915167,13,personal.profile,1,deepseek-flash,high,,,200,stop,19.172,2190,4257,6447,3596,before budget v1
+额外,opt1,零售,导入及合议,c6915167,14,research.plan,1,deepseek-flash,disabled,True,,200,stop,2.031,2145,182,2327,0,before budget v1
+额外,opt1,零售,导入及合议,c6915167,15,site_search,,,,,,200,,1.406,,,,,
+额外,opt1,零售,导入及合议,c6915167,16,site_search,,,,,,200,,1.453,,,,,
+额外,opt1,零售,导入及合议,c6915167,17,site_search,,,,,,200,,1.531,,,,,
+额外,opt1,零售,导入及合议,c6915167,18,research.report,1,deepseek-flash,high,,,200,stop,27.063,7558,6279,13837,5317,before budget v1
+额外,opt1,零售,导入及合议,c6915167,19,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,3.437,5144,511,5655,0,before budget v1
+额外,opt1,零售,导入及合议,c6915167,20,research.report,2,,high,,,,ReadTimeout,10.563,,,,,before budget v1
+额外,opt1,零售,导入及合议,c6915167,21,path.design,1,,high,,transport,,SSLError,8.047,,,,,before budget v1
+额外,opt1,零售,导入及合议,c6915167,22,path.design,2,deepseek-flash,high,,,200,length,40.891,2858,7696,10554,7696,before budget v1
+额外,opt1,零售,导入及合议,c6915167,23,path.design,1,deepseek-flash,high,,,200,length,34.313,2858,7696,10554,6889,before budget v1
+额外,opt1,零售,导入及合议,c6915167,24,path.design,2,,high,,,,ConnectionError,7.219,,,,,before budget v1
+额外,opt1,零售,同步及合议,98a7de51,1,path.design,1,deepseek-flash,high,,,200,length,35.906,2615,7696,10311,7696,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,2,path.design,2,deepseek-flash,high,,,200,stop,20.969,2511,5178,7689,3956,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,3,path.design,1,deepseek-flash,high,,,200,stop,10.313,1844,2532,4376,2110,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,4,path.design,1,deepseek-flash,high,,,200,stop,9.578,1838,2031,3869,1503,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,5,site_search,,,,,,200,,1.547,,,,,
+额外,opt1,零售,同步及合议,98a7de51,6,site_search,,,,,,200,,1.969,,,,,
+额外,opt1,零售,同步及合议,98a7de51,7,site_search,,,,,,200,,1.265,,,,,
+额外,opt1,零售,同步及合议,98a7de51,8,path.resources,1,deepseek-flash,disabled,True,,200,stop,3.016,4095,420,4515,0,
+额外,opt1,零售,同步及合议,98a7de51,9,forum.个人分析,1,deepseek-flash,high,,,200,stop,5.359,818,886,1704,723,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,10,forum.职业匹配,1,deepseek-flash,high,,,200,stop,7.453,927,1500,2427,1366,after budget v2
+额外,opt1,零售,同步及合议,98a7de51,11,council.个人分析,1,deepseek-flash,high,,,200,stop,2.625,808,270,1078,179,after v2
+额外,opt1,零售,同步及合议,98a7de51,12,council.职业匹配,1,deepseek-flash,high,,,200,stop,2.781,1191,388,1579,296,after v2
+额外,opt1,零售,同步及合议,98a7de51,13,council.学习规划,1,deepseek-flash,high,,,200,stop,3.656,1004,379,1383,297,after v2
+额外,opt1,零售,同步及合议,98a7de51,14,council.行业分析,1,deepseek-flash,high,,,200,stop,3.672,1012,458,1470,362,
+额外,opt1,预约,个人分析,99be97ec,1,personal.plan,1,deepseek-flash,high,,,200,stop,5.547,442,1246,1688,1130,private before
+额外,opt1,预约,个人分析,99be97ec,2,personal.profile,1,deepseek-flash,high,,,200,stop,22.094,1844,5001,6845,4160,private before
+额外,opt1,预约,个人分析,99be97ec,3,personal.profile,2,deepseek-flash,high,,,200,stop,13.781,1873,3061,4934,2361,private before
+额外,opt1,预约,个人分析,99be97ec,4,personal.review,1,deepseek-flash,high,,,200,stop,2.656,778,378,1156,240,
+额外,opt1,预约,个人分析,99be97ec,5,solo.profile,1,deepseek-flash,high,,,200,stop,23.406,892,5317,6209,4370,private before
+额外,opt1,预约,改写简历,2881abe2,1,solo.rewrite,1,deepseek-flash,high,,,200,stop,2.172,192,265,457,216,
+额外,opt1,预约,导入及合议,e9df2435,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.922,1370,415,1785,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,2,site_search,,,,,,200,,1.359,,,,,
+额外,opt1,预约,导入及合议,e9df2435,3,site_search,,,,,,200,,1.406,,,,,
+额外,opt1,预约,导入及合议,e9df2435,4,site_search,,,,,,200,,1.344,,,,,
+额外,opt1,预约,导入及合议,e9df2435,5,site_search,,,,,,200,,1.344,,,,,
+额外,opt1,预约,导入及合议,e9df2435,6,site_search,,,,,,200,,1.469,,,,,
+额外,opt1,预约,导入及合议,e9df2435,7,site_search,,,,,,200,,1.344,,,,,
+额外,opt1,预约,导入及合议,e9df2435,8,research.report,1,deepseek-flash,high,,,200,stop,38.313,4683,7607,12290,6726,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,9,research.report,1,deepseek-flash,disabled,True,,200,stop,2.922,5527,508,6035,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,10,research.report,1,deepseek-flash,disabled,True,,200,stop,2.5,3151,433,3584,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,11,personal.profile,1,deepseek-flash,high,,,200,stop,12.312,2045,2649,4694,1898,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,12,research.plan,1,deepseek-flash,disabled,True,,200,stop,2.015,1839,226,2065,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,13,site_search,,,,,,200,,1.563,,,,,
+额外,opt1,预约,导入及合议,e9df2435,14,site_search,,,,,,200,,1.453,,,,,
+额外,opt1,预约,导入及合议,e9df2435,15,site_search,,,,,,200,,1.844,,,,,
+额外,opt1,预约,导入及合议,e9df2435,16,site_search,,,,,,200,,1.359,,,,,
+额外,opt1,预约,导入及合议,e9df2435,17,research.report,1,deepseek-flash,high,,,200,stop,23.016,6040,5425,11465,4813,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,18,research.report,1,deepseek-flash,disabled,True,,200,stop,3.875,3955,543,4498,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,19,path.design,1,deepseek-flash,high,,,200,stop,24.562,2655,5540,8195,4330,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,20,path.design,1,deepseek-flash,high,,,200,stop,16.234,1813,2788,4601,2213,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,21,path.design,1,,high,,transport,,ReadTimeout,11.344,,,,,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,22,path.design,2,,high,,,,ConnectionError,7.328,,,,,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,23,path.design,1,deepseek-flash,high,,,200,stop,14.187,1811,2137,3948,1424,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,24,site_search,,,,,,200,,1.609,,,,,
+额外,opt1,预约,导入及合议,e9df2435,25,site_search,,,,,,200,,1.656,,,,,
+额外,opt1,预约,导入及合议,e9df2435,26,site_search,,,,,,200,,1.062,,,,,
+额外,opt1,预约,导入及合议,e9df2435,27,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.531,4433,910,5343,0,
+额外,opt1,预约,导入及合议,e9df2435,28,forum.个人分析,1,deepseek-flash,high,,,200,stop,11.75,737,2804,3541,2648,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,29,research.plan,1,,disabled,True,transport,,ConnectionError,6.516,,,,,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,30,research.plan,2,deepseek-flash,high,,,200,stop,11.547,2643,2639,5282,2376,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,31,site_search,,,,,,200,,1.297,,,,,
+额外,opt1,预约,导入及合议,e9df2435,32,site_search,,,,,,200,,1.735,,,,,
+额外,opt1,预约,导入及合议,e9df2435,33,site_search,,,,,,200,,1.735,,,,,
+额外,opt1,预约,导入及合议,e9df2435,34,site_search,,,,,,200,,1.407,,,,,
+额外,opt1,预约,导入及合议,e9df2435,35,site_search,,,,,,200,,1.407,,,,,
+额外,opt1,预约,导入及合议,e9df2435,36,site_search,,,,,,200,,1.391,,,,,
+额外,opt1,预约,导入及合议,e9df2435,37,research.report,1,deepseek-flash,high,,,200,stop,22.406,6494,5133,11627,4609,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,38,research.report,1,,disabled,True,transport,,ConnectionError,6.719,,,,,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,39,research.report,2,deepseek-flash,high,,,200,stop,31.453,6305,7515,13820,6871,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,40,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,3.61,5438,492,5930,0,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,41,research.report,2,deepseek-flash,high,,,200,stop,28.234,5463,6237,11700,5770,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,42,forum.职业匹配,1,deepseek-flash,high,,,200,stop,5.234,922,890,1812,750,before budget v1
+额外,opt1,预约,导入及合议,e9df2435,43,council.个人分析,1,deepseek-flash,high,,,200,stop,2.563,721,324,1045,241,before v1
+额外,opt1,预约,导入及合议,e9df2435,44,council.职业匹配,1,deepseek-flash,high,,,200,stop,3.0,1165,392,1557,289,before v1
+额外,opt1,预约,导入及合议,e9df2435,45,council.行业分析,1,deepseek-flash,high,,,200,stop,5.469,878,848,1726,761,
+额外,opt1,预约,导入及合议,e9df2435,46,council.学习规划,1,deepseek-flash,high,,,200,stop,4.672,922,681,1603,589,before v1
+额外,opt1,预约,同步及合议,e49295e6,1,path.design,1,deepseek-flash,high,,,200,stop,26.954,2539,5766,8305,4848,after budget v2
+额外,opt1,预约,同步及合议,e49295e6,2,path.design,1,deepseek-flash,high,,,200,stop,15.015,1718,3020,4738,2372,after budget v2
+额外,opt1,预约,同步及合议,e49295e6,3,path.design,1,deepseek-flash,high,,,200,stop,13.469,1727,2984,4711,2446,after budget v2
+额外,opt1,预约,同步及合议,e49295e6,4,site_search,,,,,,200,,1.562,,,,,
+额外,opt1,预约,同步及合议,e49295e6,5,site_search,,,,,,200,,1.562,,,,,
+额外,opt1,预约,同步及合议,e49295e6,6,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.0,4099,793,4892,0,
+额外,opt1,预约,同步及合议,e49295e6,7,forum.个人分析,1,deepseek-flash,high,,,200,stop,3.953,790,639,1429,520,after budget v2
+额外,opt1,预约,同步及合议,e49295e6,8,forum.职业匹配,1,deepseek-flash,high,,,200,stop,3.5,905,544,1449,404,after budget v2
+额外,opt1,预约,同步及合议,e49295e6,9,council.个人分析,1,deepseek-flash,high,,,200,stop,5.203,816,357,1173,277,after v2
+额外,opt1,预约,同步及合议,e49295e6,10,council.职业匹配,1,deepseek-flash,high,,,200,stop,5.328,1170,371,1541,282,after v2
+额外,opt1,预约,同步及合议,e49295e6,11,council.行业分析,1,deepseek-flash,high,,,200,stop,6.39,945,585,1530,498,
+额外,opt1,预约,同步及合议,e49295e6,12,council.学习规划,1,deepseek-flash,high,,,200,stop,6.203,989,600,1589,506,after v2
+优化,opt1,检索,个人分析,a3ecc8bb,1,personal.plan,1,deepseek-flash,high,,,200,stop,4.047,444,727,1171,608,private before
+优化,opt1,检索,个人分析,a3ecc8bb,2,personal.profile,1,deepseek-flash,high,,,200,stop,24.375,1792,6097,7889,5011,private before
+优化,opt1,检索,个人分析,a3ecc8bb,3,personal.review,1,deepseek-flash,high,,,200,stop,2.297,923,370,1293,208,
+优化,opt1,检索,个人分析,a3ecc8bb,4,personal.review,1,deepseek-flash,high,,,200,stop,1.578,400,153,553,107,
+优化,opt1,检索,个人分析,a3ecc8bb,5,solo.profile,1,deepseek-flash,high,,,200,stop,28.406,1011,6390,7401,5139,private before
+优化,opt1,检索,改写简历,c4a7f708,1,solo.rewrite,1,deepseek-flash,high,,,200,stop,1.703,180,158,338,120,
+优化,opt1,检索,导入及合议,4d3b50e1,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.891,1373,266,1639,0,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,2,site_search,,,,,,200,,1.375,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,3,site_search,,,,,,200,,1.312,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,4,site_search,,,,,,200,,1.156,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,5,site_search,,,,,,200,,1.281,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,6,site_search,,,,,,200,,1.297,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,7,site_search,,,,,,200,,1.219,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,8,research.report,1,deepseek-flash,high,,,200,stop,34.891,5125,7804,12929,7021,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,9,research.report,1,deepseek-flash,disabled,True,,200,stop,5.172,5249,1378,6627,0,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,10,research.report,1,deepseek-flash,disabled,True,,200,stop,2.922,3590,556,4146,0,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,11,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.625,1489,164,1653,0,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,12,site_search,,,,,,200,,1.156,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,13,site_search,,,,,,200,,1.234,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,14,research.report,1,deepseek-flash,high,,,200,stop,27.797,6733,7003,13736,6135,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,15,research.report,1,deepseek-flash,disabled,True,,200,stop,2.813,4626,489,5115,0,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,16,path.design,1,deepseek-flash,high,,,200,stop,29.375,2495,7335,9830,6230,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,17,path.design,1,deepseek-flash,high,,,200,stop,11.625,1776,2385,4161,1800,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,18,path.design,1,,high,,transport,,ConnectionError,6.64,,,,,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,19,path.design,2,deepseek-flash,high,,,200,stop,8.641,1771,1997,3768,1469,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,20,site_search,,,,,,200,,1.969,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,21,site_search,,,,,,200,,1.953,,,,,
+优化,opt1,检索,导入及合议,4d3b50e1,22,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.609,4208,913,5121,0,
+优化,opt1,检索,导入及合议,4d3b50e1,23,forum.个人分析,1,,high,,transport,,ReadTimeout,11.515,,,,,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,24,forum.个人分析,2,deepseek-flash,high,,,200,stop,9.329,835,1241,2076,1101,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,25,forum.职业匹配,1,deepseek-flash,high,,,200,stop,5.875,940,1017,1957,851,before budget v1
+优化,opt1,检索,导入及合议,4d3b50e1,26,council.行业分析,1,deepseek-flash,high,,,200,stop,5.016,1170,916,2086,825,
+优化,opt1,检索,导入及合议,4d3b50e1,27,council.个人分析,1,deepseek-flash,high,,,200,stop,2.891,772,175,947,81,before v1
+优化,opt1,检索,导入及合议,4d3b50e1,28,council.职业匹配,1,deepseek-flash,high,,,200,stop,3.407,1096,422,1518,327,before v1
+优化,opt1,检索,导入及合议,4d3b50e1,29,council.学习规划,1,deepseek-flash,high,,,200,stop,3.375,1000,451,1451,364,before v1
+优化,opt1,检索,带材料重评,2ad4378a,1,personal.plan,1,,high,,transport,,ConnectionError,6.969,,,,,review_private after
+优化,opt1,检索,带材料重评,2ad4378a,2,personal.plan,2,deepseek-flash,high,,,200,stop,5.109,448,854,1302,738,review_private after
+优化,opt1,检索,带材料重评,2ad4378a,3,personal.profile,1,deepseek-flash,high,,,200,stop,24.343,1798,5913,7711,4887,review_private after
+优化,opt1,检索,带材料重评,2ad4378a,4,personal.review,1,,high,,transport,,ReadTimeout,11.406,,,,,
+优化,opt1,检索,带材料重评,2ad4378a,5,personal.review,2,deepseek-flash,high,,,200,stop,7.375,890,903,1793,781,
+优化,opt1,检索,带材料重评,2ad4378a,6,personal.review,1,deepseek-flash,high,,,200,stop,2.047,707,208,915,112,
+优化,opt1,检索,带材料重评,2ad4378a,7,solo.profile,1,deepseek-flash,high,,,200,stop,14.875,1197,3676,4873,2587,review_private before after v1
+额外,opt1,检索,同步及合议,fd95a61b,1,path.design,1,deepseek-flash,high,,,200,stop,27.188,2628,6069,8697,4769,after budget v2
+额外,opt1,检索,同步及合议,fd95a61b,2,path.design,1,deepseek-flash,high,,,200,stop,11.89,1868,3001,4869,2463,after budget v2
+额外,opt1,检索,同步及合议,fd95a61b,3,path.design,1,deepseek-flash,high,,,200,stop,9.265,1867,1902,3769,1450,after budget v2
+额外,opt1,检索,同步及合议,fd95a61b,4,site_search,,,,,,200,,1.297,,,,,
+额外,opt1,检索,同步及合议,fd95a61b,5,site_search,,,,,,200,,1.391,,,,,
+额外,opt1,检索,同步及合议,fd95a61b,6,path.resources,1,deepseek-flash,disabled,True,coverage,200,stop,5.063,3941,972,4913,0,
+额外,opt1,检索,同步及合议,fd95a61b,7,path.resources,2,deepseek-flash,high,,,200,stop,20.078,3966,5787,9753,4808,
+额外,opt1,检索,同步及合议,fd95a61b,8,forum.个人分析,1,deepseek-flash,high,,,200,stop,4.172,842,758,1600,610,after budget v2
+额外,opt1,检索,同步及合议,fd95a61b,9,forum.职业匹配,1,deepseek-flash,high,,,200,stop,7.641,950,1381,2331,1244,after budget v2
+额外,opt1,检索,同步及合议,fd95a61b,10,council.个人分析,1,deepseek-flash,high,,,200,stop,2.813,771,175,946,87,after v2
+额外,opt1,检索,同步及合议,fd95a61b,11,council.行业分析,1,deepseek-flash,high,,,200,stop,4.204,1157,513,1670,424,
+额外,opt1,检索,同步及合议,fd95a61b,12,council.职业匹配,1,deepseek-flash,high,,,200,stop,2.719,1101,223,1324,118,after v2
+额外,opt1,检索,同步及合议,fd95a61b,13,council.学习规划,1,deepseek-flash,high,,,200,stop,2.188,1012,78,1090,0,after v2
+优化,opt1,检索,同步及合议,71a8b8b5,1,path.design,1,deepseek-flash,high,,,200,stop,27.812,2628,6503,9131,5263,after budget v2
+优化,opt1,检索,同步及合议,71a8b8b5,2,path.design,1,deepseek-flash,high,,,200,stop,16.391,1809,2856,4665,2356,after budget v2
+优化,opt1,检索,同步及合议,71a8b8b5,3,path.design,1,deepseek-flash,high,,,200,stop,8.438,1807,1586,3393,1096,after budget v2
+优化,opt1,检索,同步及合议,71a8b8b5,4,site_search,,,,,,200,,3.203,,,,,
+优化,opt1,检索,同步及合议,71a8b8b5,5,site_search,,,,,,200,,3.203,,,,,
+优化,opt1,检索,同步及合议,71a8b8b5,6,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.704,3183,990,4173,0,
+优化,opt1,检索,同步及合议,71a8b8b5,7,forum.个人分析,1,deepseek-flash,high,,,200,stop,3.984,842,488,1330,324,after budget v2
+优化,opt1,检索,同步及合议,71a8b8b5,8,forum.职业匹配,1,deepseek-flash,high,,,200,stop,9.078,944,1801,2745,1692,after budget v2
+优化,opt1,检索,同步及合议,71a8b8b5,9,council.个人分析,1,deepseek-flash,high,,,200,stop,4.156,762,704,1466,618,after v2
+优化,opt1,检索,同步及合议,71a8b8b5,10,council.职业匹配,1,deepseek-flash,high,,,200,stop,4.438,1094,626,1720,512,after v2
+优化,opt1,检索,同步及合议,71a8b8b5,11,council.行业分析,1,deepseek-flash,high,,,200,stop,5.407,1141,726,1867,641,
+优化,opt1,检索,同步及合议,71a8b8b5,12,council.学习规划,1,deepseek-flash,high,,,200,stop,5.844,986,992,1978,904,after v2
+优化,opt1,检索,点名追问,1346e7d0,1,intent.route,1,deepseek-flash,high,,,200,stop,2.203,343,327,670,308,budget
+额外,opt2,零售,个人分析,69118679,1,personal.plan,1,deepseek-flash,high,,,200,stop,10.047,523,2090,2613,1904,private before
+额外,opt2,零售,个人分析,69118679,2,personal.profile,1,deepseek-flash,high,,,200,length,32.719,1981,7296,9277,7130,private before
+额外,opt2,零售,个人分析,69118679,3,personal.profile,2,deepseek-flash,high,,,200,stop,27.172,2010,6064,8074,5372,private before
+额外,opt2,零售,个人分析,69118679,4,personal.review,1,deepseek-flash,high,,,200,stop,4.297,704,750,1454,579,
+额外,opt2,零售,个人分析,69118679,5,solo.profile,1,deepseek-flash,high,,,200,stop,19.782,1092,4467,5559,3519,private before
+额外,opt2,零售,改写简历,6e0a0422,1,solo.rewrite,1,deepseek-flash,high,,,200,stop,1.875,183,206,389,156,
+额外,opt2,零售,导入及合议,cc6dbd6f,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.625,1372,243,1615,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,2,site_search,,,,,,200,,1.547,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,3,site_search,,,,,,200,,1.453,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,4,site_search,,,,,,200,,1.438,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,5,site_search,,,,,,200,,1.484,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,6,site_search,,,,,,200,,1.437,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,7,site_search,,,,,,200,,1.437,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,8,research.report,1,deepseek-flash,high,,,200,stop,3.25,5519,559,6078,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,9,research.report,1,deepseek-flash,disabled,True,,200,stop,3.36,5437,676,6113,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,10,research.report,1,deepseek-flash,disabled,True,,200,stop,3.219,4467,585,5052,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,11,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.75,1488,136,1624,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,12,site_search,,,,,,200,,1.297,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,13,site_search,,,,,,200,,1.297,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,14,research.report,1,deepseek-flash,high,,,200,stop,28.579,6163,6489,12652,5893,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,15,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,2.625,4227,505,4732,0,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,16,research.report,2,deepseek-flash,high,,,200,stop,55.953,4252,6814,11066,6167,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,17,path.design,1,deepseek-flash,high,,,200,stop,16.812,2480,3440,5920,2248,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,18,path.design,1,deepseek-flash,high,,,200,stop,8.234,1807,1859,3666,1203,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,19,path.design,1,deepseek-flash,high,,,200,stop,12.406,1811,2616,4427,1962,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,20,site_search,,,,,,200,,1.188,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,21,site_search,,,,,,200,,1.282,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,22,site_search,,,,,,200,,1.047,,,,,
+额外,opt2,零售,导入及合议,cc6dbd6f,23,path.resources,1,deepseek-flash,disabled,True,,200,stop,3.375,4001,624,4625,0,
+额外,opt2,零售,导入及合议,cc6dbd6f,24,forum.个人分析,1,deepseek-flash,high,,,200,stop,5.36,797,984,1781,841,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,25,forum.职业匹配,1,deepseek-flash,high,,,200,stop,14.812,958,3056,4014,2942,before budget v1
+额外,opt2,零售,导入及合议,cc6dbd6f,26,council.个人分析,1,deepseek-flash,high,,,200,stop,3.953,767,505,1272,419,before v1
+额外,opt2,零售,导入及合议,cc6dbd6f,27,council.职业匹配,1,deepseek-flash,high,,,200,stop,3.468,1060,427,1487,344,before v1
+额外,opt2,零售,导入及合议,cc6dbd6f,28,council.行业分析,1,deepseek-flash,high,,,200,stop,3.922,998,551,1549,432,
+额外,opt2,零售,导入及合议,cc6dbd6f,29,council.学习规划,1,deepseek-flash,high,,,200,stop,2.11,1008,170,1178,87,before v1
+额外,opt2,零售,同步及合议,69d53190,1,path.design,1,deepseek-flash,high,,,200,stop,27.907,2579,6248,8827,5276,after budget v2
+额外,opt2,零售,同步及合议,69d53190,2,path.design,1,deepseek-flash,high,,,200,stop,9.453,1680,2159,3839,1549,after budget v2
+额外,opt2,零售,同步及合议,69d53190,3,path.design,1,deepseek-flash,high,,,200,stop,8.781,1684,1717,3401,1204,after budget v2
+额外,opt2,零售,同步及合议,69d53190,4,site_search,,,,,,200,,1.094,,,,,
+额外,opt2,零售,同步及合议,69d53190,5,site_search,,,,,,200,,1.172,,,,,
+额外,opt2,零售,同步及合议,69d53190,6,path.resources,1,deepseek-flash,disabled,True,,200,stop,3.219,3804,613,4417,0,
+额外,opt2,零售,同步及合议,69d53190,7,forum.个人分析,1,deepseek-flash,high,,,200,stop,8.735,812,1670,2482,1533,after budget v2
+额外,opt2,零售,同步及合议,69d53190,8,forum.职业匹配,1,deepseek-flash,high,,,200,stop,6.844,959,1501,2460,1363,after budget v2
+额外,opt2,零售,同步及合议,69d53190,9,council.个人分析,1,deepseek-flash,high,,,200,stop,3.953,773,591,1364,509,after v2
+额外,opt2,零售,同步及合议,69d53190,10,council.职业匹配,1,deepseek-flash,high,,,200,stop,4.094,1072,484,1556,391,after v2
+额外,opt2,零售,同步及合议,69d53190,11,council.行业分析,1,deepseek-flash,high,,,200,stop,3.938,990,549,1539,457,
+额外,opt2,零售,同步及合议,69d53190,12,council.学习规划,1,deepseek-flash,high,,,200,stop,2.86,996,363,1359,281,after v2
+额外,opt2,零售,点名追问,051c2631,1,intent.route,1,deepseek-flash,high,,,200,stop,1.922,342,222,564,203,budget
+优化,opt3,零售,个人分析,a8decf54,1,personal.plan,1,deepseek-flash,high,,,200,stop,6.343,523,1219,1742,1011,private before
+优化,opt3,零售,个人分析,a8decf54,2,personal.profile,1,deepseek-flash,high,,,200,length,33.265,1981,7296,9277,6915,private before
+优化,opt3,零售,个人分析,a8decf54,3,personal.profile,2,deepseek-flash,high,,,200,stop,13.032,2010,2969,4979,2346,private before
+优化,opt3,零售,个人分析,a8decf54,4,personal.review,1,deepseek-flash,high,,,200,stop,7.14,1004,1208,2212,1033,
+优化,opt3,零售,个人分析,a8decf54,5,solo.profile,1,deepseek-flash,high,,,200,stop,20.469,1092,4428,5520,3176,private before
+优化,opt3,零售,改写简历,f36cd2ec,1,solo.rewrite,1,deepseek-flash,high,,,200,stop,3.547,197,354,551,291,
+额外,opt3,零售,导入及合议,693bef1c,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.875,1372,295,1667,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,2,site_search,,,,,,200,,1.61,,,,,
+额外,opt3,零售,导入及合议,693bef1c,3,site_search,,,,,,200,,1.641,,,,,
+额外,opt3,零售,导入及合议,693bef1c,4,site_search,,,,,,200,,1.594,,,,,
+额外,opt3,零售,导入及合议,693bef1c,5,site_search,,,,,,200,,1.219,,,,,
+额外,opt3,零售,导入及合议,693bef1c,6,site_search,,,,,,200,,1.234,,,,,
+额外,opt3,零售,导入及合议,693bef1c,7,site_search,,,,,,200,,1.25,,,,,
+额外,opt3,零售,导入及合议,693bef1c,8,research.report,1,deepseek-flash,high,,,200,stop,49.485,5034,6092,11126,5325,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,9,research.report,1,deepseek-flash,disabled,True,,200,stop,3.953,5632,826,6458,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,10,research.report,1,deepseek-flash,disabled,True,,200,stop,3.703,3313,669,3982,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,11,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.812,1488,134,1622,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,12,site_search,,,,,,200,,1.313,,,,,
+额外,opt3,零售,导入及合议,693bef1c,13,site_search,,,,,,200,,1.422,,,,,
+额外,opt3,零售,导入及合议,693bef1c,14,research.report,1,deepseek-flash,high,,,200,stop,36.453,5460,8225,13685,7635,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,15,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,2.562,3816,475,4291,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,16,research.report,2,deepseek-flash,high,,,200,stop,29.438,3841,6503,10344,5951,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,17,path.design,1,deepseek-flash,high,,,200,stop,28.313,2441,6101,8542,4914,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,18,path.design,1,deepseek-flash,high,,,200,stop,7.546,1744,1607,3351,1139,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,19,path.design,1,deepseek-flash,high,,,200,stop,11.422,1755,2374,4129,1823,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,20,site_search,,,,,,200,,1.422,,,,,
+额外,opt3,零售,导入及合议,693bef1c,21,site_search,,,,,,200,,1.546,,,,,
+额外,opt3,零售,导入及合议,693bef1c,22,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.438,4439,856,5295,0,
+额外,opt3,零售,导入及合议,693bef1c,23,forum.个人分析,1,deepseek-flash,high,,,200,stop,4.329,813,481,1294,339,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,24,research.plan,1,deepseek-flash,disabled,True,,200,stop,3.89,2277,132,2409,0,before budget v1
+额外,opt3,零售,导入及合议,693bef1c,25,research.plan,1,deepseek-flash,disabled,True,,200,stop,2.375,2277,132,2409,0,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,1,research.plan,1,,disabled,True,transport,,ConnectionError,10.735,,,,,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,2,research.plan,2,deepseek-flash,high,,,200,stop,17.531,1397,3702,5099,3406,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,3,site_search,,,,,,200,,2.125,,,,,
+优化,opt3,零售,导入及合议,08e41f34,4,site_search,,,,,,200,,2.36,,,,,
+优化,opt3,零售,导入及合议,08e41f34,5,site_search,,,,,,200,,2.25,,,,,
+优化,opt3,零售,导入及合议,08e41f34,6,site_search,,,,,,200,,5.204,,,,,
+优化,opt3,零售,导入及合议,08e41f34,7,site_search,,,,,,200,,5.36,,,,,
+优化,opt3,零售,导入及合议,08e41f34,8,site_search,,,,,,200,,5.188,,,,,
+优化,opt3,零售,导入及合议,08e41f34,9,research.report,1,deepseek-flash,high,,,200,stop,40.875,4925,9510,14435,8791,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,10,research.report,1,deepseek-flash,disabled,True,,200,stop,7.219,5071,1352,6423,0,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,11,research.report,1,deepseek-flash,disabled,True,,200,stop,7.469,3084,607,3691,0,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,12,research.plan,1,deepseek-flash,disabled,True,,200,stop,2.015,1488,170,1658,0,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,13,site_search,,,,,,200,,1.391,,,,,
+优化,opt3,零售,导入及合议,08e41f34,14,site_search,,,,,,200,,1.359,,,,,
+优化,opt3,零售,导入及合议,08e41f34,15,research.report,1,deepseek-flash,high,,,200,stop,43.203,5443,9025,14468,8436,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,16,research.report,1,deepseek-flash,disabled,True,,200,stop,2.86,3799,437,4236,0,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,17,path.design,1,deepseek-flash,high,,,200,stop,27.797,2419,7069,9488,5686,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,18,path.design,1,deepseek-flash,high,,,200,stop,8.375,1836,1832,3668,1377,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,19,path.design,1,deepseek-flash,high,,,200,stop,11.328,1840,2328,4168,1747,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,20,site_search,,,,,,200,,1.0,,,,,
+优化,opt3,零售,导入及合议,08e41f34,21,site_search,,,,,,200,,1.203,,,,,
+优化,opt3,零售,导入及合议,08e41f34,22,site_search,,,,,,200,,0.969,,,,,
+优化,opt3,零售,导入及合议,08e41f34,23,path.resources,1,deepseek-flash,disabled,True,,200,stop,2.703,3133,355,3488,0,
+优化,opt3,零售,导入及合议,08e41f34,24,forum.个人分析,1,deepseek-flash,high,,,200,stop,4.093,797,640,1437,495,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,25,forum.职业匹配,1,deepseek-flash,high,,,200,stop,6.313,876,1142,2018,1007,before budget v1
+优化,opt3,零售,导入及合议,08e41f34,26,council.个人分析,1,deepseek-flash,high,,,200,stop,3.313,762,411,1173,334,before v1
+优化,opt3,零售,导入及合议,08e41f34,27,council.职业匹配,1,deepseek-flash,high,,,200,stop,5.375,1146,794,1940,674,before v1
+优化,opt3,零售,导入及合议,08e41f34,28,council.行业分析,1,deepseek-flash,high,,,200,stop,7.438,1006,1465,2471,1357,
+优化,opt3,零售,导入及合议,08e41f34,29,council.学习规划,1,deepseek-flash,high,,,200,stop,2.39,1038,168,1206,80,before v1
+优化,opt3,零售,同步及合议,c17fc45b,1,path.design,1,deepseek-flash,high,,,200,stop,23.625,2585,5355,7940,4063,after budget v2
+优化,opt3,零售,同步及合议,c17fc45b,2,path.design,1,deepseek-flash,high,,,200,stop,8.047,1870,1712,3582,1188,after budget v2
+优化,opt3,零售,同步及合议,c17fc45b,3,path.design,1,deepseek-flash,high,,,200,stop,15.578,1869,3130,4999,2324,after budget v2
+优化,opt3,零售,同步及合议,c17fc45b,4,site_search,,,,,,200,,1.187,,,,,
+优化,opt3,零售,同步及合议,c17fc45b,5,site_search,,,,,,200,,1.39,,,,,
+优化,opt3,零售,同步及合议,c17fc45b,6,path.resources,1,deepseek-flash,disabled,True,coverage,200,stop,3.797,4267,703,4970,0,
+优化,opt3,零售,同步及合议,c17fc45b,7,path.resources,2,deepseek-flash,high,,,200,stop,20.156,4292,4799,9091,4127,
+优化,opt3,零售,同步及合议,c17fc45b,8,forum.个人分析,1,deepseek-flash,high,,,200,stop,4.125,790,746,1536,604,after budget v2
+优化,opt3,零售,同步及合议,c17fc45b,9,forum.职业匹配,1,deepseek-flash,high,,,200,stop,3.875,897,723,1620,578,after budget v2
+优化,opt3,零售,同步及合议,c17fc45b,10,council.个人分析,1,deepseek-flash,high,,,200,stop,2.547,763,294,1057,203,after v2
+优化,opt3,零售,同步及合议,c17fc45b,11,council.职业匹配,1,deepseek-flash,high,,,200,stop,2.657,1141,264,1405,164,after v2
+优化,opt3,零售,同步及合议,c17fc45b,12,council.行业分析,1,deepseek-flash,high,,,200,stop,3.297,990,418,1408,316,
+优化,opt3,零售,同步及合议,c17fc45b,13,council.学习规划,1,deepseek-flash,high,,,200,stop,3.125,1055,413,1468,337,after v2
+优化,opt3,零售,点名追问,6e7f63b7,1,intent.route,1,deepseek-flash,high,,,200,stop,2.859,342,331,673,312,budget
+优化,optBoundary,预约,个人分析,4a9e8afa,1,personal.plan,1,deepseek-flash,high,,,200,stop,8.235,442,1378,1820,1311,private before
+优化,optBoundary,预约,个人分析,4a9e8afa,2,personal.profile,1,,high,,transport,,ReadTimeout,11.438,,,,,private before
+优化,optBoundary,预约,个人分析,4a9e8afa,3,personal.profile,2,deepseek-flash,high,,,200,length,38.796,1844,7296,9140,7296,private before
+优化,optBoundary,预约,个人分析,4a9e8afa,4,solo.profile,1,deepseek-flash,high,,,200,stop,33.687,892,7677,8569,6604,private before
+优化,optBoundary,预约,改写简历,96e9e763,1,solo.rewrite,1,,high,,transport,,ConnectionError,10.531,,,,,
+优化,optBoundary,预约,改写简历,96e9e763,2,solo.rewrite,2,deepseek-flash,high,,,200,stop,2.5,213,249,462,213,
+优化,optBoundary,预约,导入及合议,36c44201,1,research.plan,1,deepseek-flash,disabled,True,,200,stop,2.219,1370,385,1755,0,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,2,site_search,,,,,,200,,1.344,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,3,site_search,,,,,,200,,1.391,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,4,site_search,,,,,,200,,1.328,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,5,site_search,,,,,,200,,1.078,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,6,site_search,,,,,,200,,1.109,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,7,site_search,,,,,,200,,1.094,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,8,research.report,1,deepseek-flash,high,,,200,stop,28.328,4977,5784,10761,4875,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,9,research.report,1,deepseek-flash,disabled,True,,200,stop,4.093,5008,1043,6051,0,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,10,research.report,1,deepseek-flash,disabled,True,,200,stop,2.797,4011,452,4463,0,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,11,personal.profile,1,deepseek-flash,high,,,200,stop,16.766,2183,3567,5750,3014,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,12,research.plan,1,deepseek-flash,disabled,True,,200,stop,1.969,2082,214,2296,0,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,13,site_search,,,,,,200,,1.437,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,14,site_search,,,,,,200,,1.64,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,15,site_search,,,,,,200,,1.531,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,16,research.report,1,deepseek-flash,high,,,200,stop,39.922,7184,8482,15666,7609,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,17,research.report,1,deepseek-flash,disabled,True,coverage,200,stop,2.813,4710,513,5223,0,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,18,research.report,2,deepseek-flash,high,,,200,stop,33.578,4735,7319,12054,6650,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,19,path.design,1,deepseek-flash,high,,,200,stop,33.016,2787,7731,10518,6413,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,20,path.design,1,deepseek-flash,high,,,200,stop,10.906,1797,2417,4214,1841,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,21,path.design,1,deepseek-flash,high,,,200,stop,10.203,1797,1975,3772,1469,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,22,site_search,,,,,,200,,1.313,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,23,site_search,,,,,,200,,1.453,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,24,site_search,,,,,,200,,1.187,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,25,path.resources,1,deepseek-flash,disabled,True,,200,stop,4.719,4200,959,5159,0,
+优化,optBoundary,预约,导入及合议,36c44201,26,forum.个人分析,1,deepseek-flash,high,,,200,stop,4.234,780,630,1410,493,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,27,forum.职业匹配,1,deepseek-flash,high,,,200,stop,3.594,860,517,1377,406,before budget v1
+优化,optBoundary,预约,导入及合议,36c44201,28,council.个人分析,1,,high,,transport,,ConnectionError,6.281,,,,,before v1
+优化,optBoundary,预约,导入及合议,36c44201,29,council.职业匹配,1,,high,,transport,,ConnectionError,6.281,,,,,before v1
+优化,optBoundary,预约,导入及合议,36c44201,30,council.行业分析,1,,high,,transport,,ConnectionError,6.25,,,,,
+优化,optBoundary,预约,导入及合议,36c44201,31,council.学习规划,1,,high,,transport,,ConnectionError,6.062,,,,,before v1
+优化,optBoundary,预约,导入及合议,36c44201,32,council.个人分析,2,deepseek-flash,high,,,200,stop,2.703,744,162,906,81,before v1
+优化,optBoundary,预约,导入及合议,36c44201,33,council.学习规划,2,deepseek-flash,high,,,200,stop,1.813,1030,158,1188,78,before v1
+优化,optBoundary,预约,导入及合议,36c44201,34,council.职业匹配,2,deepseek-flash,high,,,200,stop,3.188,1037,365,1402,256,before v1
+优化,optBoundary,预约,导入及合议,36c44201,35,council.行业分析,2,deepseek-flash,high,,,200,stop,2.703,1039,297,1336,212,
+优化,optBoundary,预约,同步及合议,1b119cc7,1,path.design,1,deepseek-flash,high,,,200,stop,28.172,2598,6229,8827,4863,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,2,path.design,1,deepseek-flash,high,,,200,stop,11.734,1816,2123,3939,1417,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,3,path.design,1,,high,,transport,,ReadTimeout,11.516,,,,,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,4,path.design,2,deepseek-flash,high,,,200,stop,11.797,1821,1887,3708,1338,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,5,site_search,,,,,,200,,1.078,,,,,
+优化,optBoundary,预约,同步及合议,1b119cc7,6,site_search,,,,,,200,,1.219,,,,,
+优化,optBoundary,预约,同步及合议,1b119cc7,7,path.resources,1,deepseek-flash,disabled,True,,200,stop,3.86,3384,729,4113,0,
+优化,optBoundary,预约,同步及合议,1b119cc7,8,forum.个人分析,1,deepseek-flash,high,,,200,stop,5.016,791,721,1512,589,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,9,forum.职业匹配,1,deepseek-flash,high,,,200,stop,5.297,863,847,1710,714,after budget v2
+优化,optBoundary,预约,同步及合议,1b119cc7,10,council.职业匹配,1,deepseek-flash,high,,,200,stop,2.812,1048,294,1342,207,after v2
+优化,optBoundary,预约,同步及合议,1b119cc7,11,council.个人分析,1,deepseek-flash,high,,,200,stop,2.391,731,150,881,69,after v2
+优化,optBoundary,预约,同步及合议,1b119cc7,12,council.行业分析,1,deepseek-flash,high,,,200,stop,3.796,1016,427,1443,347,
+优化,optBoundary,预约,同步及合议,1b119cc7,13,council.学习规划,1,deepseek-flash,high,,,200,stop,4.828,996,409,1405,334,after v2
+优化,optBoundary,预约,点名追问,7fc1cb80,1,intent.route,1,deepseek-flash,high,,,200,stop,2.953,343,418,761,399,budget

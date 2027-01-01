@@ -84,6 +84,8 @@
             "minItems": 4,
             "maxItems": 4
           },
+          "deferred": {"type":"array","items":{"type":"string"}},
+          "original_minutes": {"type":["integer","null"],"minimum":0},
           "buffer_minutes": {
             "type": "number",
             "minimum": 0

@@ -150,6 +150,11 @@ def make_plan(model, role, task, history, dispatch):
     if history.get("补充条件"):
         data["用户补充条件"]=history["补充条件"]
     probe=(dispatch or {}).get("probe",[])
+    if (dispatch or {}).get("peer_probe"):
+        data["同伴补查"]=True
+        system+="同伴要求查阅公开原文。只用允许联网的产出编号。"
+        if prefix=="J":
+            system+="岗位技能用 J05，职责用 J03。不能从招聘要求推断企业会接受某个人的项目分工。"
     if prefix=="I":
         system+="每个候选方向独立查找一个企业产品应用原文，优先 I03，岗位职责仅作映射。"
     if probe:

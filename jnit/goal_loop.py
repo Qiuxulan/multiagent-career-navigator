@@ -254,7 +254,11 @@ def prior_turns(context,old):
     ledger=old.get('coordination',{}).get('artifacts',[])
     mapping={(t["artifact"].get("task_id"),t.get("turn")):t for t in context if t.get("artifact")}
     carried=[]
+    imports = {t["artifact"]["task_id"]: t for t in old.get("imports", [])}
     for a in ledger:
+        if a.get("imported") and a["task_id"] in imports:
+            carried.append(dict(imports[a["task_id"]], artifact=deepcopy(a)))
+            continue
         key=(a["task_id"],int(a["id"][1:]))
         if key not in mapping:return []
         carried.append(dict(mapping[key],artifact=deepcopy(a)))

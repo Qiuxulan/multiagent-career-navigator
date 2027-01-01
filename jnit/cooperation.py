@@ -349,7 +349,7 @@ class Collaboration(Agenda):
             action=tasks[entry["selected"]]
             entry.update(result=action.get("artifact_id"),outcome=action["status"],
                          executor=action.get("executor",action["role"]))
-        data.update(strategy=self.mode,engine="coop-v8",discussion_turns=self.group_no)
+        data.update(strategy=self.mode,engine="coop-v9",discussion_turns=self.group_no)
         return data
 
 

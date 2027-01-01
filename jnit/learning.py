@@ -188,7 +188,16 @@ def normalize(raw, data, limits):
         own=tasks(r.get("tasks",[]),chr(65+i))
         body={k:clean(r.get(k),220) for k in ["name","goal","project","risk"]}
         if not own or not all(body.values()):raise ValueError("路线缺少实践项目、任务或预期目标")
-        routes.append(dict(**body,tasks=own,cost=compute(common+own,limits)))
+        route=dict(**body,tasks=own,cost=compute(common+own,limits))
+        if r.get("dependencies") and isinstance(r["dependencies"],dict) and "画像条目" in data:
+            from .profile_impact import fingerprint, task_inputs
+            route["dependencies"]=dict(r["dependencies"],tasks=fingerprint(task_inputs(own)))
+        route_deferred=[clean(row["deferred"],200) for row in (raw,r)
+                        if row.get("original_minutes") and isinstance(row.get("deferred"),str)]
+        if route_deferred:
+            route["deferred"]=route_deferred
+            route["original_minutes"]=raw.get("original_minutes",sum(sum(t["minutes"]) for t in common))+r.get("original_minutes",sum(sum(t["minutes"]) for t in own))
+        routes.append(route)
     if not routes:raise ValueError("没有可验证的学习路线")
     skills=[]
     for r in raw.get("skills",[])[:8]:
@@ -226,6 +235,9 @@ def render(plan,compare=False):
     if "reserve_minutes" in b:
         lines[-2:]=[f'周期 {b["weeks"]} 周，每周 {b["weekly"]:g} 小时，其中机动 {b["reserve_minutes"]} 分钟。'+
                     (f'{assumed}为试算假设。' if assumed else "采用用户条件。"),"任务时间按分钟汇总。"]
+    for opt in plan["routes"]:
+        if opt.get("deferred"):
+            lines.append(f'{opt["name"]} 原方案净工时 {opt["original_minutes"]/60:g} 小时，本期推迟'+"、".join(opt["deferred"]))
     if len(plan["routes"])>1:
         common=sum(sum(t["minutes"]) for t in plan["shared"] if t["id"] not in passed(plan))
         union=common+sum(sum(t["minutes"]) for o in plan["routes"] for t in o["tasks"] if t["id"] not in passed(plan))
@@ -393,7 +405,19 @@ def learning(model,task,history,dispatch):
             plan["changes"].append(f'更新预算 {old["budget"]["available"]}h → {limits["available"]}h，保留已完成任务的依据。')
     else:
         instructions=guidance(limits) if solo and not compare else DESIGN
-        raw=workflow_ask(model,"path.design",instructions,data,short)
+        incremental=None
+        if "_route_candidates" in history:
+            ledger=history.get("协作状态",{})
+            active=set(ledger.get("decision_refs",[]))
+            items={f["id"]:dict(text=f["quote"],item_id=f["item_id"])
+                   for a in ledger.get("artifacts",[]) if a.get("imported") and a["role"]=="个人分析"
+                   for f in a["findings"] if f.get("item_id") and f["id"] in active}
+            if items:
+                incremental=(items,history["_route_candidates"])
+                for packet in (data,short):
+                    packet["画像条目"]={k:v["text"] for k,v in items.items()}
+                instructions+="\n每个方向另给 profile_refs 数组，列出影响任务难度、选题或验收的全部画像条目编号。无法确定时全部列入。自述不作为免修证明。"
+        raw=workflow_ask(model,"path.design",instructions,data,short,incremental=incremental)
         plan=normalize(raw,data,limits)
         if solo:
             expected=min(limits["weeks"],6)

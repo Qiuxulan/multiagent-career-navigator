@@ -65,7 +65,7 @@ def reading_link(link):
     return bool(url(link)) and not re.search(r"/(?:api|commit|datasets?|resolve)/|download=true|/blob/.*\.(?:py|js|csv|zip|json|bin)(?:$|\?)",link,re.I)
 
 def schedule(data,choice):
-    b=data.get('budget',{})
+    b=data.get('budget') or {}
     route=next((v for v in data.get("routes",[]) if neutral(v['name'])==choice),{})
     week=int(b.get('weeks') or 0)
     cap=int(float(b.get('weekly') or 0)*60)
@@ -115,6 +115,7 @@ def schedule(data,choice):
     return dict(weeks=week,weekly=b['weekly'],hours=b['available'],full=route['hours'],fullBuffer=route.get('buffer_minutes'),estimated=not {'weeks','weekly'}<=set(b.get('confirmed',[])),
         project=plain(data.get("project")) if neutral(data.get("chosen",""))==choice else "",
         reduced=reduced,shortfall=route['shortfall'],name=name,weeksPlan=work,delay=delay if reduced else '',total=total,spare=cap*week-total,
+        deferred=[plain(x) for x in route.get("deferred",[])],originalMinutes=route.get("original_minutes"),
         valid=bool(work and total<=cap*week and all(v['slack']>=0 and v['work']>=0 and v['week']<=week for v in work)))
 
 def sources(rep,arts,nodes):
@@ -136,14 +137,20 @@ def sources(rep,arts,nodes):
             f=next((f for f in a.get('findings',[]) if f['id']==key),{})
             if k==I and not industry_basis(a,f):continue
             claim=plain(v['claim'])
-            if not claim or re.search('待核实|待复核|请补充|我会帮|待确认|暂时无法',claim):continue
             self_report=v['grade']=='自述'
-            if self_report:
+            # A limitation in an approved summary belongs with the statement.
+            # Never strip the second sentence or promote it to project evidence.
+            shared = k==P and self_report and a.get("imported") and f.get("item_id")
+            if shared:
+                claim=plain(f.get("quote"))
+            elif not claim or re.search('待核实|待复核|请补充|我会帮|待确认|暂时无法',claim):continue
+            elif self_report:
                 claim=re.split(r'。|；',claim.replace('本人说明','').strip())[0][:180]
                 if not re.search('负责|分工|参与|贡献|完成|写的|做的|实现|写过',claim):continue
             title=('本人说明' if self_report else '本机项目材料') if k==P else plain(page.get('title'))
             rows.append(dict(id=key,role=k,turn=n.get('turn'),text=claim,title=title,link=href,date=str(page.get('date') or '')[:10],
                       quote=plain(v.get('quote')) if href else '',kind='self' if self_report else 'project' if k==P else 'sample',branch=key in branches,topic=plain(v.get('topic'))))
+            if shared:rows[-1]["profileItem"]=shared
     return rows
 
 def select(rows,k,name=None,num=3,branch=False):
@@ -242,6 +249,7 @@ def prepare(result,old,change,scoped):
     if not rep.get('decision_state',{}).get('published'):checks.append('合议还有影响结论的证据要核实')
     if not plan.get('valid') or neutral(data.get('chosen',''))!=choice:checks.append('排期和当前方向需要重新对齐')
     for k in [P,J,I]:
+        if k==P and any(r.get("profileItem") and not r["branch"] for r in rows):continue
         if not select(rows,k):checks.append(k+'缺少能直接引用的材料')
     if topic=='explore' and not any(v['role']==J and v['branch'] and nodes.get(v['id'],{}).get('turn') in {t['turn'] for t in result['turns']} for v in rows):checks.append('新方向还没有取得具体岗位原文')
     changed=not prior or prior.get("preferred")!=(c.get("preferred") is not None) or prior.get('choice')!=choice or plan!=prior.get('plan') or notes!=prior.get('notes') or prior.get('extra')!=extra_ids or rows!=prior.get('sources') or opinions!=prior.get('opinions')
