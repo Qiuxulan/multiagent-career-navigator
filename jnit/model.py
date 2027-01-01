@@ -178,7 +178,7 @@ class Model:
         if workflow:
             cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
-                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":1100, "discussion.summary":1800,
+                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":1100, "dispatch.reconcile":1200, "dispatch.audit":1200, "discussion.summary":1800,
                    "zhihu.plan":800,"zhihu.select":2000}[workflow]
             payload.update(temperature=0, max_tokens=cap)
         for attempt in range(2):
@@ -201,6 +201,7 @@ class Model:
                     and isinstance(data,dict) and (
                         (research=="plan" and data.get("产出规则") and not data.get("同伴补查"))
                         or (workflow=="path.resources" and data.get("检索结果"))
+                        or workflow in ("zhihu.plan","zhihu.select")
                         or (research=="report" and data.get("仅提取本批原文")))):
                 event["structured_pass"]=True
             if workflow=="path.design" and isinstance(data,dict) and data.get("调度指令") and "本次预算" in data:

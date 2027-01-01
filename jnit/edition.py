@@ -180,23 +180,46 @@ def prepare_problem(result,old):
     final=next((a for a in reversed(arts) if a.get("problem_driven") and a["intent"] in ("finalize_recommendation","revise_candidates","feedback_impact")),None)
     if not final:return
     rows=sources(rep,arts,result["coordination"]["evidence"]["nodes"])
-    learning=next((a["learning"] for a in reversed(arts) if a.get("learning",{}).get("routes")),None)
+    usable={v["id"]:v for v in rows}
+    learning_art=next((a for a in reversed(arts) if a.get("learning",{}).get("routes")),None)
+    learning=learning_art["learning"] if learning_art else None
+    compare_only=bool(learning_art and learning_art.get("intent") in ("compare_paths","check_prerequisites")
+                      and not any(a.get("intent") in ("draft_path","revise_path","finalize_plan","feedback_reschedule","feedback_redesign")
+                                  for a in arts if a.get("learning",{}).get("routes")))
     data=next((s["data"] for s in rep.get("sections",[]) if s["role"]==L),{})
-    choice=learning["routes"][learning["pick"]]["name"] if learning else ""
-    plan=schedule(data,choice) if learning else {}
+    choice=neutral(learning["routes"][learning["pick"]]["name"]) if learning else ""
+    plan=schedule(data,choice) if (learning and not compare_only) else {}
+    comparison=[]
+    for rt in data.get("routes",[]):
+        name=neutral(rt["name"])
+        comparison.append(dict(name=name,hours=rt["hours"],gap=rt["shortfall"],goal=plain(rt.get("goal")),
+                               risk=plain(rt.get("risk")),transfer=TRANSFER[family(name)],
+                               examples=[v["id"] for k in (P,J,I) for v in select(rows,k,name,1)]))
+    resources=[dict(title=plain(x.get("title")),url=url(x.get("url","")),use=plain(x.get("use")))
+               for x in data.get("resources",[]) if reading_link(x.get("url",""))][:3]
+    feedback=[]
+    for event in result.get("feedback",[]):
+        kind=event["kind"]
+        if not event.get("actions"):continue
+        affected=[v for v in arts if v.get("event")==event["id"]]
+        ids=[f["id"] for a in affected for f in a.get("findings",[]) if f["id"] in usable]
+        feedback.append(dict(kind=kind,source=event.get("source"),owner=event.get("target") or event.get("owner"),
+                             effect="已纳入本轮结论" if event.get("adopted_by") else "已记录边界",refs=ids[:2],limit=""))
     checks=list(result["coordination"].get("completion_gaps",[]))
     previous=old.get("report",{}).get("edition",{})
     history=previous.get("history",[])+[dict(revision=rep.get("revision",1),change="按本轮问题更新有据结论",topic="question",roles=final.get("contributors",[]),outcome="问题交付")]
     rep["edition"]=dict(problemDriven=True,choice=choice,plan=plan,issued=date.today().isoformat(),
-        checks=checks,sources=rows,changed=True,history=history,opinions=[],notes=[],extra=[],compare=[],
-        resources=data.get("resources",[]),diagnostics=[],focus=[r["id"] for r in rows],proofs=[],
-        expert="",preferred=False,split=False,feedback=[],switch=data.get("switch",""),
+        checks=checks,sources=rows,changed=True,history=history,opinions=[],notes=[],extra=[],compare=comparison,
+        resources=resources,diagnostics=review_points(data,rows) if data else [],focus=[r["id"] for r in rows],proofs=[],
+        expert="",preferred=False,split=False,feedback=feedback,switch=plain(data.get("switch","")),
         conclusions=[dict(text=f["statement"],refs=f["evidence_refs"]) for f in final["findings"]
                      if f.get("state")!="superseded"],
         selfReport=next((r["id"] for r in reversed(rows) if r["kind"]=="self"),None))
     for section in rep.get("sections",[]):
         section["publication"]=dict(date=date.today().isoformat(),checks=checks,choice=choice,
-            rows=[r for r in rows if r["role"]==section["role"]],plan=plan if section["role"]==L else {})
+            rows=[r for r in rows if r["role"]==section["role"]],
+            plan=plan if section["role"]==L else {},
+            resources=resources if section["role"]==L else [])
 
 
 def prepare(result,old,change,scoped):

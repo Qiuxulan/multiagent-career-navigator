@@ -206,6 +206,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
             if isinstance(turn.get("personal"), dict):
                 turn["personal"].pop("artifact", None)
         if job.get("profile_family") and job["status"] == "single_completed":
+            profiles.document(job)
             job["confirmed_profile"] = profile_store.published(job_id)
         if job.get("profile_thread"):
             job["profile_head"] = profile_store.head(job["profile_thread"])
@@ -220,7 +221,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
                     and profiles.document(job) and isinstance(data, dict)):
                 return jsonify(error="请选择已完成的个人分析草稿"), 422
             try:
-                return jsonify(profile_store.publish(job, data.get("items")))
+                return jsonify(profile_store.publish(job, data.get("items"), data.get("projects")))
             except ValueError as exc:
                 return jsonify(error=str(exc)), 422
 
@@ -379,6 +380,12 @@ def create_app(model_factory=Model, *, archive_dir=None):
                         research = profiles.reusable_research(previous)
                         sites = previous.get("site_settings", {})
                         raw_resources, materials, names = previous["resources"], None, previous.get("names","")
+                    elif data.get("allow_deep_read") is not False:
+                        origin_id = profile_store.source_of(snapshot["id"])
+                        origin_job = reopen(origin_id) if origin_id else None
+                        raw_resources = deepcopy((origin_job or {}).get("resources", []))
+                        materials = None
+                        names = (origin_job or {}).get("names", "") if raw_resources else ""
                     else:
                         raw_resources, materials, names = [], None, ""
                 elif previous and previous.get("profile_thread") and not data.get("restart"):

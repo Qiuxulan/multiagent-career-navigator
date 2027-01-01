@@ -313,3 +313,61 @@ class ProfileBridgeTests(unittest.TestCase):
         self.assertEqual(self.client.post(url,json=dict(snapshot_id=snap["id"])).status_code,409)
         self.assertEqual(self.client.post(url,json=dict(snapshot_id=first["id"])).status_code,409)
         self.assertEqual(self.client.get("/api/runs/"+group["id"]).get_json()["profile_head"],group["id"])
+
+    def test_selected_projects_flow_without_noise_and_sync(self):
+        a = self.start()
+        added = self.submit("补充项目", parent=a, profile_action="edit",
+                            edit=dict(section="projects", add=True, name="未选噪声项目",
+                                      context="无关背景", work="不应进入群聊", outcome="无关结果"))
+        doc = document(added)
+        self.assertEqual(len(doc["projects"]), 2)
+        edited = self.submit("编辑项目", parent=added, profile_action="edit",
+                             edit=dict(section="projects", item_id=doc["projects"][0]["item_id"],
+                                       name="预约服务重构", context="校园预约高并发",
+                                       work="本人实现幂等接口与异常回归测试", outcome="20条用例全部通过"))
+        edoc = document(edited)
+        saved = self.client.post("/api/runs/"+edited["id"]+"/profile",
+                                 json=dict(items=[edoc["skills"][0]["item_id"]],
+                                           projects=[edoc["projects"][0]["item_id"]]))
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        snap = saved.get_json()
+        self.assertEqual(len(snap["projects"]), 1)
+        self.assertEqual(snap["projects"][0]["name"], "预约服务重构")
+        group = self.submit("四周每周六小时，不联网", None, profile_action="import", snapshot_id=snap["id"])
+        self.assertIn("预约服务重构", str(group["imports"]))
+        self.assertIn("本人实现幂等接口与异常回归测试", str(self.models[-1].inputs))
+        self.assertNotIn("未选噪声项目", str(group) + str(self.models[-1].inputs))
+        self.assertEqual(group["resources"], [])
+        review = self.submit("单独复核", profile_action="review", review_target=group["id"])
+        self.assertEqual(len(document(review)["projects"]), 1)
+        self.assertEqual(document(review)["projects"][0]["name"], "预约服务重构")
+        updated = self.submit("更正项目结果", parent=review, profile_action="edit",
+                              edit=dict(section="projects", item_id=document(review)["projects"][0]["item_id"],
+                                        name="预约服务重构", context="校园预约高并发",
+                                        work="本人仅设计接口异常用例", outcome="待补充自动化运行日志"))
+        udoc = document(updated)
+        snap2 = self.client.post("/api/runs/"+updated["id"]+"/profile",
+                                 json=dict(items=[udoc["skills"][0]["item_id"]],
+                                           projects=[udoc["projects"][0]["item_id"]])).get_json()
+        preview = self.client.post("/api/runs/"+group["id"]+"/profile-preview",
+                                   json=dict(snapshot_id=snap2["id"])).get_json()
+        self.assertEqual(len(preview["changes"]["changed_projects"]), 1)
+        self.assertTrue(preview["impact"]["replan"])
+
+    def test_allow_deep_read_enables_on_demand_personal_exploration(self):
+        folder = self.archive.parent / "deep-materials"
+        folder.mkdir()
+        (folder / "notes.md").write_text("项目中实现了 Redis 分布式锁与 SQLite 事务回滚，校验码 DEEP9988。", "utf-8")
+        solo = self.submit("请分析我的预约项目", materials=str(folder), names="测试作者")
+        doc = document(solo)
+        snap = self.client.post("/api/runs/"+solo["id"]+"/profile",
+                                json=dict(items=[doc["skills"][0]["item_id"]],
+                                          projects=[doc["projects"][0]["item_id"]])).get_json()
+        group = self.submit("四周每周六小时，不联网", None, profile_action="import",
+                            snapshot_id=snap["id"])
+        self.assertEqual(len(group["resources"]), 1)
+        self.assertEqual(group["resources"][0]["location"], str(folder))
+        self.assertIn("按需深读", str(group["imports"]))
+        # Turn 0 still uses only the screened snapshot, without running overview or leaking unselected skills.
+        self.assertFalse(any(t["role"] == PERSONAL for t in group["turns"]))
+        self.assertNotIn("私有技能标识", str(group) + str(self.models[-1].inputs))

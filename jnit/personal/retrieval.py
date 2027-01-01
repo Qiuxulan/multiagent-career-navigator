@@ -35,43 +35,48 @@ def baseline(index, queries, limits, names, overview=False, supplemental=False):
     )
 
 
-def overview_sources(index, limits, names, trace):
-    """Use directory-balanced excerpts independently of the career question."""
-    from .index import representative_files
-    files = representative_files([f for f in index.files if f.get('revision')
-                                  and not f.get('failed') and public_candidate(f)
-                                  and not f.get('reference_only')], len(index.files))
-    lookup = {r['id']: (r, idx) for r, idx in index.entries if idx}
-    candidates = []
-    for f in files:
-        resource, idx = lookup[f['material_id']]
-        # Inspect up to three cached passages locally to avoid title-only PDF pages.
-        passages = list(idx.candidate_passages([f['relative_path']], max_per_file=3))
-        if passages:
-            authors = [n.strip().lower() for n in re.split(r'[,，;；\n]', names) if n.strip()]
-            def content_score(p):
-                text = p.get('text', '')
-                return (any(n in text.lower() for n in authors),
-                        min(1200, len(re.sub(r'\s+', '', text))))
-            passage = max(passages, key=content_score)
-            candidates.append(index.annotate(passage, resource))
-        if len(candidates) >= min(limits.source_limit, 16):
-            break
-    selected = select(candidates, [], limits, True, names)
-    trace['overview_coverage'] = dict(discovered=len(index.files),
-        read_files=sum(bool(f.get('revision')) for f in index.files),
-        evidence_files=[p.get('display_path', p['path']) for p in selected],
-        omitted_files=max(0, len(index.files)-len(selected)))
+def diversify_overview(index, queries, seeds, limits, names, trace):
+    """Reserve excerpts from matching project roots inside the same eight-window budget."""
+    if not hasattr(index,"entries") or index.focus_paths or limits.source_limit<2:
+        return seeds
+    question=queries[0]
+    families=[
+        (r"推荐|搜推|排序|召回", r"推荐|recommen|rank|retriev", "评估 分工 NDCG 召回 排序 推荐"),
+        (r"大模型|智能体|agent|rag|检索增强",r"rag|智能体|知识库|agent|大模型","RAG 检索 retrieve rerank embed ingestion function calling 评测"),
+        (r"数据分析|数据工程|可视化|数据处理",r"数据|data|sql|可视化","SQL 统计 分析 清洗 数据 评估")]
+    matches=[]
+    for topic,pattern,keyword in families:
+        if not re.search(topic,question,re.I):continue
+        pool=[]
+        for resource,idx in index.entries:
+            if not idx:continue
+            paths=[p for p,meta in idx.catalog.items() if not meta.get("failed") and not meta.get("reference_only")
+                   and public_candidate(meta) and re.search(pattern,p.split("/")[0],re.I)]
+            if not paths:continue
+            for hit in idx.search(keyword,limit=18,expand=False,paths=paths):
+                item=index.annotate(hit,resource)
+                if public_candidate(item) and not item.get("reference_only"):
+                    pool.append(item)
+        preferred=[]
+        for pattern2 in (r"分工|答辩|评估|评测|实验|readme|报告|设计",r"\.(py|js|ts|ipynb|sql|java)$"):
+            row=next((x for x in pool if re.search(pattern2,x["path"],re.I) and x not in preferred),None)
+            if row:preferred.append(row)
+        if pool:matches.append((preferred+[x for x in pool if x not in preferred])[:2])
+    if not matches:return seeds
+    picks=[item for row in zip_longest(*matches) for item in row if item]
+    selected=select(picks+seeds,queries,limits,True,names)
+    trace["overview_groups"]=len({tuple(p["path"].split("/")[:2]) for p in selected})
+    trace["direction_hits"]=len(matches)
     return selected
 
 
 def first_pass(index, queries, limits, names, overview, mode, trace, *, balanced=True):
     if mode not in ("R1", "R2", "R3"):
         raise ValueError("个人检索方案须为 R1、R2 或 R3")
-    if overview:
-        return overview_sources(index, limits, names, trace)
     seeds = baseline(index, queries, limits, names, overview)
     trace.update(retrieval_mode=mode, seed_files=len({s["path"] for s in seeds}))
+    if overview:
+        return diversify_overview(index,queries,seeds,limits,names,trace) if balanced and mode=="R3" else seeds
     typed = re.search(
         r"能力|技能|项目|代码|实现|测试|贡献|分工|评估|验证|报告|调参|实验|自述|负责|设计|模型|课程|开发|调用|记录",
         queries[0],

@@ -9,7 +9,7 @@ import re
 from .agenda import Agenda, P, J, I, L, JOBS, INDUSTRY, ORDER
 from .coordinator import Coordinator
 from .dispatch_rules import SCENARIOS
-from .publication import FINAL, BLOCKED
+from .publication import FINAL, BLOCKED, is_final_artifact
 from .goal_loop import current
 from .capabilities import live
 from .context_budget import workflow_ask, task_summary
@@ -19,14 +19,40 @@ OPEN = {"running","pending","retry_wait"}
 INFORMATION = {"feedback_respond","feedback_confirm","feedback_boundary"}
 
 
-def owner_for(goal, default):
-    # An explicit address takes precedence; otherwise use the requested work.
+def owner_for(goal, default, has_materials=True):
+    # An explicit address takes precedence; otherwise match the actual opening question.
     if default != P:
         return default
-    if re.search("行业|商业落地|行业前景|发展趋势|哪些企业在",goal[:45]):
+    text = str(goal or "")
+    head = text[:80]
+    explicit_narrow = bool(
+        re.match(r"^\s*(?:行业前景|行业分析|行业趋势|岗位要求|岗位职责|职责对比|职业比较|学习路径|学习规划|学习计划)", head)
+        or re.search(r"只(?:回答|问|看|分析)(?:行业|岗位|学习)|不需要.{0,10}个人|无需.{0,10}个人", text)
+    )
+    mentions_personal = bool(
+        re.search(r"结合.{0,12}(?:项目|材料|简历|资料|代码|报告)|我的项目|个人材料|个人画像|简历|我上传|这份.{0,10}(?:项目|材料|简历|资料)", text[:160])
+    )
+    comprehensive = bool(
+        re.search(r"实习|求职|投递|适合|方向|比较|对比", text)
+        and re.search(r"学习|计划|方案|路径|规划|准备|验收|周|小时", text)
+    )
+    if has_materials and not explicit_narrow and (mentions_personal or comprehensive):
+        return P
+    if re.search("只(?:回答|问|看|分析)行业|行业前景|行业分析|行业趋势|商业落地|发展趋势|哪些企业在", head):
         return I
-    if re.search("岗位要求|岗位职责|职责对比|职业比较|职位描述|招聘条件|岗位原文|岗位对比",goal[:45]):
+    if re.search("岗位要求|岗位职责|职责对比|职业比较|职位描述|招聘条件|岗位原文|岗位对比", head):
         return J
+    if re.search("学习路径|学习规划|学习计划|学习路线|先修|学习投入|怎么学|课程表", head) and not re.search("简历|项目材料|个人画像|岗位原文|招聘", head):
+        return L
+    if not has_materials:
+        stripped = re.sub(r"(?:没有|缺少|无需|不用|不要|不需要|不看|不含).{0,6}(?:个人材料|个人资料|个人画像|简历|个人分析)", "", text[:220])
+        if not re.search("简历|我的项目|我做过|我参与|个人材料|个人画像|个人分析|分工|论文", stripped):
+            if re.search("行业|商业落地|发展趋势|前景|企业案例|市场规模", stripped):
+                return I
+            if re.search("岗位|职责|招聘|实习|薪资|门槛|JD", stripped, re.I):
+                return J
+            if re.search("学习|先修|课程|路线|工时|计划", stripped):
+                return L
     return default
 
 
@@ -68,6 +94,7 @@ class Collaboration(Agenda):
         super().__init__(goal,0,"quality")
         self.mode=mode
         self.graph.cooperative=True
+        self.has_personal_materials=True
         self.dirty=set()
         self.scoped_only=False
         self.group_no=0
@@ -79,11 +106,47 @@ class Collaboration(Agenda):
         data["decision_refs"]=[k for k in self.graph.nodes if live(self.graph,k)]
         return data
 
-    def opening(self,role):
-        return super().opening(owner_for(self.goal,role) if self.mode=="dynamic" else P)
+    def opening(self,role,*,has_materials=True):
+        self.has_personal_materials=bool(has_materials)
+        return super().opening(owner_for(self.goal,role,has_materials=has_materials) if self.mode=="dynamic" else P)
+
+    def _personal_gate(self,proposal,origin):
+        """Prevent downstream agents from repeatedly querying Personal Analysis for absent skills or minor details."""
+        action=proposal.get("intent")
+        if action not in ("verify_skill","revise_profile"):
+            return None,None
+        if not (origin.startswith("A") or origin=="问题缺口"):
+            return None,None
+        if not self.has_personal_materials:
+            return "reject","当前讨论未提供可深读的本地原始材料，未展示技能或细节按缺口处理，不向个人分析追问"
+        if action=="verify_skill":
+            pending=next((t for t in self.tasks.values()
+                          if t["intent"]=="verify_skill" and t["status"]=="pending" and not t.get("event")),None)
+            if pending:
+                return "merge",pending
+            auto_count=sum(1 for t in self.tasks.values()
+                           if t["intent"]=="verify_skill" and not t.get("event")
+                           and not t.get("feedback_return") and t["status"]!="replaced")
+            if auto_count>=2:
+                return "reject","已核查关键个人材料，其余未展示细节按待验证缺口交学习规划诊断，不反复追问个人分析"
+        return None,None
 
     def add(self,proposal,origin):
         if not origin.startswith("A"):
+            if isinstance(proposal,dict) and origin=="问题缺口":
+                verdict,info=self._personal_gate(proposal,origin)
+                if verdict=="reject":
+                    self.proposals.append(dict(origin=origin,proposal=deepcopy(proposal),turn=len(self.artifacts),status="拒绝",reason=info))
+                    return None
+                if verdict=="merge":
+                    q=str(proposal.get("question","")).strip()
+                    if q and q not in info["question"]:
+                        info["question"]=(info["question"]+"；另需一并核对："+q)[:1500]
+                    refs=proposal.get("basis_refs") or []
+                    if isinstance(refs,list):
+                        info["basis_refs"]=list(dict.fromkeys(info["basis_refs"]+[r for r in refs if r in self.refs]))
+                    self.proposals.append(dict(origin=origin,proposal=deepcopy(proposal),turn=len(self.artifacts),status="合并",task=info["id"]))
+                    return info
             return Coordinator.add(self,proposal,origin)
         item=dict(origin=origin,proposal=deepcopy(proposal),turn=len(self.artifacts))
         self.proposals.append(item)
@@ -91,12 +154,16 @@ class Collaboration(Agenda):
             item.update(status="拒绝",reason="协作请求不是对象")
             return
         action=proposal.get("intent")
-        if action in FINAL:
+        if action in ("finalize_recommendation", "feedback_impact"):
             item.update(status="待核查",reason="先检查用户问题和未完成请求，再汇总")
+            return
+        verdict,info=self._personal_gate(proposal,origin)
+        if verdict=="reject":
+            item.update(status="拒绝",reason=info)
             return
         # Merge only the same question with the same action and search scope.
         # A shared role or product is not evidence that two questions are identical.
-        related=next((t for t in self.tasks.values() if t["status"]=="pending"
+        related=info if verdict=="merge" else next((t for t in self.tasks.values() if t["status"]=="pending"
                       and t["intent"]==action and t["question"].strip()==str(proposal.get("question","")).strip()
                       and t.get("search_constraints",{})==proposal.get("search_constraints",{})),None)
         managed=self.managed
@@ -110,12 +177,15 @@ class Collaboration(Agenda):
             return
         if related and related is not task:
             related["basis_refs"]=list(dict.fromkeys(related["basis_refs"]+task["basis_refs"]))
+            if verdict=="merge" and task["question"] not in related["question"]:
+                related["question"]=(related["question"]+"；另需一并核对："+task["question"])[:1500]
             self.tasks.pop(task["id"])
             task=related
-        source=next((a for a in self.artifacts if a["id"]==origin),None)
-        if source and source["role"]!=task["role"]:
+        source_id=origin.split()[0]
+        source=next((a for a in self.artifacts if a["id"]==source_id),None)
+        if source and source["role"]!=task["role"] and not str(action).startswith("audit_"):
             task.setdefault("return_requests",[])
-            request=dict(artifact=origin,role=source["role"],question=proposal["question"],
+            request=dict(artifact=source_id,role=source["role"],question=proposal["question"],
                          impact=proposal["reason"])
             if request not in task["return_requests"]:task["return_requests"].append(request)
         item.update(status="合并" if related else "入队",task=task["id"])
@@ -128,13 +198,18 @@ class Collaboration(Agenda):
         if task["status"] not in ("done","partial","blocked"):
             return
         for request in task["return_requests"]:
+            origin_art=next((a for a in self.artifacts if a["id"]==request["artifact"]),None)
+            # Opening profile_overview hands personal facts downstream; downstream searches
+            # do not rewrite local materials. Downstream roles ask verify_skill explicitly if needed.
+            if request["role"]==P and origin_art and origin_art.get("intent")=="profile_overview":
+                continue
             waiting=next((t for t in self.tasks.values() if t.get("feedback_return")
                           and t.get("request_artifact")==request["artifact"] and t["status"]=="pending"),None)
             if waiting:
                 waiting["basis_refs"]=list(dict.fromkeys(waiting["basis_refs"]+[artifact["id"]]))
                 waiting["question"]+=" 另一个协作问题也已返回："+request["question"][:220]
                 continue
-            action={P:"revise_profile",J:"check_requirements",I:"verify_premise",L:"revise_path"}[request["role"]]
+            action={P:"revise_profile",J:"revise_candidates",I:"verify_premise",L:"revise_path"}[request["role"]]
             follow=Coordinator.add(self,dict(intent=action,
                 question="回应原协作请求并修订原判断。原问题："+request["question"]+
                          "。影响："+request["impact"]+"。仅使用返回的有效证据；未找到时保留边界，不要求用户补全普通缺口。",
@@ -149,7 +224,7 @@ class Collaboration(Agenda):
         self.return_results(task,a)
         from .council import visible_voice
         a["speaker_text"]=visible_voice(self,a)[:360]
-        if a.get("problem_driven") and a["intent"] in FINAL:
+        if a.get("problem_driven") and is_final_artifact(a):
             a["speaker"]="综合结论"
             a["speaker_text"]=a.get("message",a.get("brief",""))
         if a.get("forum"):
@@ -191,7 +266,7 @@ class Collaboration(Agenda):
             pick=a["forum"].get("pick")
             if type(pick)==int and pick in range(len(prior.get("options",[]))) and prior["options"][pick]!=prior.get("chosen") and a["forum"].get("refs"):
                 self.dirty.add(a["id"])
-        if a["intent"] in FINAL:
+        if is_final_artifact(a):
             self.dirty.clear()
             a["delivery_type"]=reply.artifact.get("delivery_type","conditional")
         elif not a.get("branch") and a["intent"] not in INFORMATION and current(self)[1]:
@@ -329,7 +404,11 @@ class Collaboration(Agenda):
                     t=pool[k];method="model_within_priority";reason=clean(v.get("reason")) or t["reason"]
             except (ValueError,RuntimeError,AttributeError):
                 pass
-        joint=t["intent"] in FINAL
+        joint=(t["intent"] in ("finalize_recommendation","feedback_impact")
+               or (t["intent"]=="revise_candidates" and not t.get("feedback_return")
+                   and not t.get("closure_reconcile")
+                   and t.get("origin") not in ("协作返回","业务闭环核查","问题缺口")
+                   and not str(t.get("origin","")).startswith("A")))
         t.update(status="running",cooperative=True,joint=joint,problem_driven=True)
         if t.get("peer_probe"):method="peer_probe"
         if t.get("op")=="exchange":method="peer_reply" if t["origin"].startswith("A") else "open_discussion"
@@ -371,7 +450,7 @@ class Collaboration(Agenda):
 def summarize(result):
     report=result["report"]
     co=result["coordination"]
-    final=next((a for a in reversed(co["artifacts"]) if a["intent"] in FINAL),None)
+    final=next((a for a in reversed(co["artifacts"]) if is_final_artifact(a)),None)
     if not final:
         report["overview"]=dict(status="阶段稿",items=[])
         return

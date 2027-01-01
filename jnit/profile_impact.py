@@ -21,13 +21,18 @@ def impact(job, snapshot):
             for e in delta["changed"]}
     for op in ("added","removed"):
         fields.update({s["item_id"]:[op] for s in delta[op]})
+    for e in delta.get("changed_projects",[]):
+        fields[e["after"]["item_id"]]=[k for k in ("name","context","work","outcome") if e["before"].get(k)!=e["after"].get(k)]
+    for op in ("added_projects","removed_projects"):
+        fields.update({p["item_id"]:[op] for p in delta.get(op,[])})
+    project_changed=bool(delta.get("added_projects") or delta.get("removed_projects") or delta.get("changed_projects"))
     invalid, candidates=[],[]
     old=last_plan(job)
     for r in old.get("routes",[]):
         dependency=r.get("dependencies",{})
         refs=dependency.get("items",[])
-        # New skills may open opportunities the previous diagnosis did not cover.
-        recalc=(not refs or not dependency.get("key") or bool(delta["added"]) or r.get("deferred")
+        # New skills or changed projects may open opportunities the previous diagnosis did not cover.
+        recalc=(not refs or not dependency.get("key") or bool(delta["added"]) or project_changed or r.get("deferred")
                 or r.get("cost",{}).get("shortfall")
                 or bool(set(refs).intersection(fields)) or bool(old.get("reviews")))
         (invalid if recalc else candidates).append(r["name"])

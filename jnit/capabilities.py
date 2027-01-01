@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 from .proof import I, J, L, P
-from .publication import FINAL, admissible
+from .publication import FINAL, admissible, is_final_artifact
 
 # Matching is for routing only. Never infer an ability, grade, or ownership from a hit.
 TOPICS = {
@@ -467,7 +467,7 @@ def reference_view(c):
 def limiting_refs(c, a):
     """Quarantine draft findings that silently depend on invalidated judgments."""
     g = c.graph
-    if a["intent"] not in FINAL:
+    if not is_final_artifact(a):
         return
     for f in a["findings"]:
         n = g.nodes[f["id"]]
@@ -551,7 +551,7 @@ def cost_statement(plan):
 
 
 def bind_budget(c, a):
-    if a["intent"] not in FINAL:
+    if not is_final_artifact(a):
         return
     last = next(
         (v for v in reversed(c.artifacts) if v.get("learning", {}).get("routes")), None

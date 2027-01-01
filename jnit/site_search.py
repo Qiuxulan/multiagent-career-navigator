@@ -526,7 +526,7 @@ artifact 为 {"status":"done 或 partial 或 blocked","findings":[{"product":"�
     if dispatch:
         from .dispatch_rules import scenario_catalog
         if dispatch.get("cooperative"):
-            payload["允许的后续动作"]={k:v["role"] for k,v in scenario_catalog().items() if k in ("verify_skill","verify_premise","compare_industries","assess_risk","verify_job_evidence","compare_roles","compare_paths","draft_path","revise_path","check_prerequisites")}
+            payload["允许的后续动作"]={k:v["role"] for k,v in scenario_catalog().items() if k in ("verify_skill","verify_premise","compare_industries","assess_risk","verify_job_evidence","compare_roles","revise_candidates","compare_paths","draft_path","revise_path","check_prerequisites","audit_fit","audit_recommendation","audit_plan")}
             payload["上游判断"]=evidence(history,dispatch,1500)
         else:
             payload["允许的后续动作"] = scenario_catalog()
@@ -535,7 +535,7 @@ artifact 为 {"status":"done 或 partial 或 blocked","findings":[{"product":"�
         payload["用户补充条件"]=history["补充条件"]
     from .capabilities import share
     share(payload,history)
-    system+="\\n每条岗位判断只陈述一个由引文覆盖的条件。将加分项、必备条件、职责、模型名分条引用。至少一种工具不可说成某个工具必需。群聊只说最有用的发现，关联上游经验。其他顾问的证据若确实影响决策，可提一个有判断编号和具体问题的跨角色补查请求。"
+    system+="\\n每条岗位判断只陈述一个由引文覆盖的条件。将加分项、必备条件、职责、模型名分条引用。至少一种工具不可说成某个工具必需。群聊只说最有用的发现，关联上游经验。其他顾问的证据若确实影响决策，可提有判断编号和具体问题的跨角色协作请求；不要把用户材料未提及的技能或次要细节派给个人分析（verify_skill），未展示项直接记作待验证缺口。"
     if scope:
         payload["检索验收条件"] = scope
         system += "逐页核对必需字段。发布日期或投递按钮不能证明仍在招聘。只对同一页面的明确原文下结论。"

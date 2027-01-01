@@ -13,7 +13,7 @@ def chunks(rows, size):
 def profile_parts(ask, instructions, data, trace):
     """One set of claims per source batch. Never accept references from another batch."""
     materials = data["本轮材料"]
-    if data.get("画像阶段") == "overview" or len(materials) <= 4 or sum(len(v.get("text", "")) for v in materials.values()) <= 2400:
+    if len(materials) <= 4 or sum(len(v.get("text", "")) for v in materials.values()) <= 2400:
         return ask(instructions, data)
     parts, failures = [], []
     for number, keys in enumerate(chunks(list(materials), 4), 1):
@@ -44,10 +44,10 @@ def profile_parts(ask, instructions, data, trace):
     return merged
 
 
-def review_parts(ask, checks, trace, *, batch_size=3):
+def review_parts(ask, checks, trace):
     """A specific missing verdict can be repaired once. Never overwrite a prior verdict."""
     results = {}
-    for batch in chunks(checks, batch_size):
+    for batch in chunks(checks, 3):
         pending = batch
         for attempt in range(2):
             try:

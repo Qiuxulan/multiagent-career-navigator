@@ -18,7 +18,7 @@ DESIGN = """你是学习规划师。围绕用户给出的方向和作品目标�
 每个任务的 hours 为四个非负数字，单位小时，依次是阅读、开发、评测、文档，不能重复计入课程总时长。先列1至3个共同任务，再按先修顺序为每个方向给2至4个专项任务。共享任务不能重复列。一个方向也能独立交付。多方向必须分开估时且目标深度一致，pick从0开始。
 列3至5项能力，学历届别是资格限制，不是学习内容。个人仅自述或缺少独立证据时先诊断，不能断言不会或免修。有实证才跳过。任务写出可重现实操标准。若有历史计划，只调整受影响项，保留已通过的结果。每项文字不超过70字。refs只用输入里出现的ID，自述使用USER_GOAL。只生成2组具体公开技术关键词，每组2至4短词，不带站点、个人信息、路径、标点。"""
 
-DESIGN += """群聊需要其他角色核查时，额外给 dispatch_proposals 数组，每项含 intent、question、reason、trigger、basis_refs。只请求会改变路径的具体问题，引用输入的判断编号，不把普通未知反复交给用户。没有需要则为空数组。若还缺只有用户能回答的信息，可加 clarify 对象，含 question 和 reason。时间由系统单独询问，无须重复。不要在说明、任务名、验收条件、调整建议里写总时数和周数，以程序计算为准。project 要包括数据来源、对照基线和复现办法。任务可以增加单独的 basis 字段描述估时依据，例如要编写几条用例、对照几个基线，不给总时间。"""
+DESIGN += """群聊需要其他角色核查时，额外给 dispatch_proposals 数组，每项含 intent、question、reason、trigger、basis_refs。intent 必须严格从输入中“允许的后续动作”英文键名里选择（如 verify_premise、compare_industries、verify_skill、check_requirements），禁止自造中文动作名。只请求会改变路径的具体问题，引用输入的判断编号，不把普通未知反复交给用户。没有需要则为空数组。若还缺只有用户能回答的信息，可加 clarify 对象，含 question 和 reason。时间由系统单独询问，无须重复。不要在说明、任务名、验收条件、调整建议里写总时数和周数，以程序计算为准。project 要包括数据来源、对照基线和复现办法。任务可以增加单独的 basis 字段描述估时依据，例如要编写几条用例、对照几个基线，不给总时间。"""
 
 
 def clean(v,limit=160):
@@ -78,8 +78,13 @@ def inputs(history,dispatch,task,reviewing=False):
         data=learning_input(task,h,dispatch or {"intent":"独立规划"},reduced=reduced)
         from .capabilities import share
         share(data,history)
-        data.pop("允许的后续动作",None)
-        data.pop("待解决",None)
+        from .dispatch_rules import SCENARIOS
+        from .publication import FINAL as FINAL_ACTIONS
+        if dispatch:
+            data["允许的后续动作"] = {k: v[0] for k, v in SCENARIOS.items() if k not in FINAL_ACTIONS}
+        else:
+            data.pop("允许的后续动作", None)
+        data.pop("待解决", None)
         if not dispatch:data.pop("调度指令",None)
         data["个人佐证"]=take((dict(id=c.get("id"),fact=clean(c.get("fact")),state=c.get("status"),
                                   provenance=c.get("provenance"),quote=str(c.get("quote",""))[:125])
@@ -346,7 +351,8 @@ def learning(model,task,history,dispatch):
         ctx["补充条件"]=share
         ctx["本次预算"]=limits
         ctx["可用站点组"]=["开发文档","课程与教程","实践示例"]
-    compare=intent=="compare_paths" or (not dispatch and bool(re.search("只比|只想比较|仅比较|只算|仅估算",task)))
+    compare=(intent in ("compare_paths","check_prerequisites")
+             or (not old and bool(re.search("不需要完整课程表|无需完整课程表|只比|只想比较|仅比较|只算|仅估算",task))))
     online=not re.search("无需联网|不要联网|不联网|不用查课|不查课|不需要资源",statement)
     if not dispatch and course_only(task):
         return course_reply(model,data,short,online)
@@ -369,7 +375,7 @@ def learning(model,task,history,dispatch):
     else:
         instructions=guidance(limits) if solo and not compare else DESIGN
         if compare:
-            instructions += "\n本轮是准备成本或先修比较，请直接回答当前问题。summary写明共享先修、方向特有知识与持续学习负担，risk说明该方向独有的长期难点。任务估时只代表阶段验证投入，不代表完整掌握该职业所需的总时长，也不把默认试算周期当作用户给出的长期周期。"
+            instructions += "\n本轮是先修与学习投入比较，请直接回答当前问题，不要只罗列短期练习小时数。summary写明两方向共享先修、方向特有知识、广度与深度差异及入职后持续学习负担与触发情形；每个方向的goal写明核心深化方向，risk写明该方向独有的长期学习难点与技术更新负担。任务估时只代表阶段验证投入，不代表完整掌握该职业所需的总时长，也不把默认试算周期当作用户给出的长期周期。"
         incremental=None
         if "_route_candidates" in history:
             ledger=history.get("协作状态",{})
@@ -472,12 +478,19 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
     findings=[]
     if compare and plan.get("summary"):
         findings.append(dict(product="L02",statement=plan["summary"],state="assumed",evidence_refs=base))
+    budget_confirmed={"weeks","weekly"}<=set(limits.get("confirmed",[]))
     for r in plan["routes"]:
         c=r["cost"]
         margin=f"超出 {c['shortfall']}h" if c["shortfall"] else "在预算内"
-        findings.append(dict(product="L03",statement=f'{r["name"]}，{c["hours"]} 小时，至少 {c["weeks"]} 周，{margin}。{r["risk"]}',
+        if compare:
+            detail=f'{r["name"]}方向深化重点：{r["goal"]}；长期学习难点与持续投入：{r["risk"]}'
+            findings.append(dict(product="L07",statement=detail[:360],state="assumed",evidence_refs=(refs+base)[:10]))
+        cost_text=(f'{r["name"]}阶段验证试算约 {c["hours"]} 小时（至少 {c["weeks"]} 周，{margin}，仅代表入门验证投入，不代表完整掌握总时长）。'
+                   if compare and not budget_confirmed else
+                   f'{r["name"]}，{c["hours"]} 小时，至少 {c["weeks"]} 周，{margin}。{r["risk"]}')
+        findings.append(dict(product="L03",statement=cost_text,
                              state="assumed",evidence_refs=(refs+base)[:10]))
-        if (dispatch or {}).get("graph") and history.get("协作状态",{}).get("capabilities"):
+        if not compare and (dispatch or {}).get("graph") and history.get("协作状态",{}).get("capabilities"):
             # Only the minute ledger supports this numerical conclusion. Keep role judgements separate.
             findings[-1].update(statement=f'{r["name"]}，{c["hours"]} 小时，至少 {c["weeks"]} 周，{margin}。',evidence_refs=["USER_GOAL"])
             if r.get('risk') and '岗位' in r['risk']:r["risk"]="岗位适用范围以职业顾问最新核验的样本为准。"

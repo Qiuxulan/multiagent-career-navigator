@@ -1,4 +1,8 @@
 """Run public, material-free collaboration checks and retain actual dispatch traces."""
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
 import json,time
 from datetime import datetime
 from pathlib import Path
@@ -17,10 +21,10 @@ def main():
         def on_start(role,task):print(i,"START",role,task[:130],flush=True)
         def on_turn(t):
             (folder/f"case-{i}-latest.json").write_text(json.dumps(t,ensure_ascii=False,indent=2),encoding="utf-8")
-            print(i,"TURN",t.get("turn"),t.get("role"),t.get("intent"),flush=True)
-        result=run(m,goal,strategy="dynamic",max_turns=10,on_start=on_start,on_turn=on_turn,token_limit=70000)
+            print(i,"TURN",t.get("turn"),t.get("role"),t.get("dispatch",{}).get("intent"),t.get("artifact",{}).get("status"),flush=True)
+        result=run(m,goal,strategy="dynamic",max_turns=10,on_start=on_start,on_turn=on_turn,token_limit=120000)
         result["elapsed"]=round(time.perf_counter()-start,2)
         result["calls"]=m.calls
         (folder/f"case-{i}.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
-        print(i,"DONE",result["status"],result["elapsed"],len(result["turns"]),flush=True)
+        print(i,"DONE",result["status"],result["elapsed"],len(result["turns"]),result.get("metrics"),flush=True)
 if __name__=="__main__":main()

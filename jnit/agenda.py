@@ -138,7 +138,7 @@ class Agenda(Coordinator):
         from .publication import (
             separate_observation,
             project_recommendation,
-            FINAL as publication_actions,
+            is_final_artifact,
         )
 
         for f in list(a["findings"]):
@@ -147,7 +147,7 @@ class Agenda(Coordinator):
         if self.policy == "quality":
             from .capabilities import quarantine, limiting_refs, brief, bind_budget
             from .gap_review import bind
-            if getattr(self,"cooperative",False) and a["intent"] in publication_actions:
+            if getattr(self,"cooperative",False) and is_final_artifact(a):
                 self.align(a)
             bind_budget(self,a)
             bind(self,a)
@@ -158,11 +158,11 @@ class Agenda(Coordinator):
             a["capability_snapshot"]=brief(self)
             if not getattr(self,"cooperative",False) and a["role"]==P and not a.get("clarify") and a["intent"]=="verify_skill" and a.get("unresolved") and not any(x.get("clarify") for x in self.artifacts[:-1] if x["role"]==P):
                 a["clarify"]={"question":"这些项目里，你具体负责了哪个模块，有能独立重跑的结果吗？","reason":"区分项目成果与个人贡献，避免误判能力。"}
-        if a["intent"] in publication_actions:
+        if is_final_artifact(a):
             a["approved_text"] = project_recommendation(self.graph, a)
             task["status"] = a["status"]
             self.graph.nodes[a["id"]]["state"] = a["status"]
-        if self.policy=="quality" and a["intent"] in publication_actions:
+        if self.policy=="quality" and is_final_artifact(a):
             from .capabilities import decision_check
             if not getattr(self,"cooperative",False):a["decision_gaps"]=decision_check(self,a)
         if self.policy in ("evidence","quality") and a.get("issue"):

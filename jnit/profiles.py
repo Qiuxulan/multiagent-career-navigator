@@ -1,6 +1,7 @@
 """Versioned, explicitly selected P01 summaries. Never copy a private run into a group."""
 from copy import deepcopy
 from contextlib import closing
+import hashlib
 import json
 import re
 import sqlite3
@@ -10,8 +11,14 @@ from .agents import Reply
 from .model import mask_contacts
 
 PERSONAL = "个人分析"
-FIELDS = {"skills": "basis", "resume": "text"}
-LIMIT = 9
+FIELDS = {"skills": "basis", "resume": "text", "projects": "work"}
+LIMIT = 16
+PROJECT_LIMIT = 6
+
+
+def _project_fallback_id(row, index):
+    raw = f'{index}|{row.get("name","")}|{row.get("work","")}'
+    return "p" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:15]
 
 
 def document(run):
@@ -19,6 +26,9 @@ def document(run):
     if turns:
         doc = turns[-1].get("artifact", {}).get("independent", {})
         if doc.get("code") == "P01":
+            for i, row in enumerate(doc.get("projects", [])):
+                if isinstance(row, dict) and not row.get("item_id"):
+                    row["item_id"] = _project_fallback_id(row, i)
             return doc
     return {}
 
@@ -28,7 +38,7 @@ def identify(doc, previous=None):
     for key in FIELDS:
         old = (previous or {}).get(key, [])
         for row in doc.get(key, []):
-            field = "name" if key == "skills" else "text"
+            field = "name" if key in ("skills", "projects") else "text"
             matches = [r for r in old if r.get(field) == row.get(field)]
             unique = sum(r.get(field) == row.get(field) for r in doc[key]) == 1
             prior = matches[0].get("item_id") if unique and len(matches) == 1 else None
@@ -43,15 +53,34 @@ def clean_field(value, maximum=240):
 
 
 def edit_document(doc, edit):
-    if not isinstance(edit, dict) or edit.get("section") not in ("skills", "resume"):
-        raise ValueError("请选择能力或简历条目")
+    if not isinstance(edit, dict) or edit.get("section") not in ("skills", "resume", "projects"):
+        raise ValueError("请选择能力、项目或简历条目")
     out = deepcopy(doc)
     key = edit["section"]
-    text = clean_field(edit.get("text"))
     rows = out.setdefault(key, [])
+    if key == "projects":
+        if edit.get("add") is True:
+            if len(rows) >= PROJECT_LIMIT:
+                raise ValueError(f"本版最多 {PROJECT_LIMIT} 个项目，请改写已有项目")
+            row = dict(item_id=uuid4().hex, refs=[])
+            rows.append(row)
+        else:
+            row = next((x for x in rows if x.get("item_id") == edit.get("item_id")), None)
+            if not row:
+                raise ValueError("原项目已变化，请重新选择")
+        row["name"] = clean_field(edit.get("name") or row.get("name", ""), 60)
+        row["context"] = clean_field(edit.get("context") or row.get("context", ""), 200)
+        row["work"] = clean_field(edit.get("work") or edit.get("text") or row.get("work", ""), 240)
+        row["outcome"] = clean_field(edit.get("outcome") or row.get("outcome", ""), 200)
+        row["refs"] = []
+        out["lead"] = "已更新项目经历摘要。确认后将按编辑内容带入共同讨论。"
+        out["changes"] = ["新增或更正项目经历摘要"]
+        out.update(complete=False, checks=[["手动修改的内容需重新核验", False]])
+        return out
+    text = clean_field(edit.get("text"))
     if edit.get("add") is True and key == "skills":
         if len(rows) >= LIMIT:
-            raise ValueError("本版最多九条能力，请改写已有条目")
+            raise ValueError("本版最多十六条能力，请改写已有条目")
         row = dict(name=clean_field(edit.get("name"), 60), item_id=uuid4().hex,
                    test="请补充可以独立核验的材料。")
         rows.append(row)
@@ -80,9 +109,13 @@ def restore_added_identity(doc, snapshot):
 
 
 def draft(snapshot):
-    return dict(code="P01", title="个人画像 · 独立复核", target="仅复核已共享的能力",
+    return dict(code="P01", title="个人画像 · 独立复核", target="仅复核已共享的能力与项目",
                 lead="当前仅载入群内共享的摘要，可逐条修改，也可添加材料后继续提问。",
-                next="确认后可预览并同步到原讨论。", projects=[], interview=[], resume=[],
+                next="确认后可预览并同步到原讨论。",
+                projects=[dict(item_id=p["item_id"], name=p["name"], context=p["context"],
+                               work=p["work"], outcome=p["outcome"], refs=[])
+                          for p in snapshot.get("projects", [])],
+                interview=[], resume=[],
                 skills=[dict(item_id=x["item_id"], name=x["name"], basis=x["basis"],
                              level=x["level"], refs=[], test="可添加材料单独核查。") for x in snapshot["items"]],
                 evidence=dict(rows=[], calculations=[], notes=[], stats=dict(selected=0)),
@@ -132,8 +165,10 @@ def rewrite_resume(model, text, previous):
 
 
 def selected_items(doc, ids):
-    if not isinstance(ids, list) or not 1 <= len(ids) <= LIMIT or not all(isinstance(k, str) for k in ids):
+    if not isinstance(ids, list) or not ids or not all(isinstance(k, str) for k in ids):
         raise ValueError("请选择要确认的能力条目")
+    if len(ids) > LIMIT:
+        raise ValueError(f"最多可确认 {LIMIT} 条能力，当前已选 {len(ids)} 条")
     items = []
     for s in doc.get("skills", []):
         if s.get("item_id") not in ids or s.get("level") == "未展示":
@@ -148,13 +183,44 @@ def selected_items(doc, ids):
     return items
 
 
+def selected_projects(doc, project_ids):
+    if project_ids is None:
+        return []
+    if not isinstance(project_ids, list) or not all(isinstance(k, str) for k in project_ids):
+        raise ValueError("项目选择格式不正确")
+    if len(project_ids) > PROJECT_LIMIT:
+        raise ValueError(f"最多可确认 {PROJECT_LIMIT} 个项目，当前已选 {len(project_ids)} 个")
+    if not project_ids:
+        return []
+    picked = []
+    for p in doc.get("projects", []):
+        if p.get("item_id") not in project_ids:
+            continue
+        fields = {key: mask_contacts(str(p.get(key, ""))) for key in ("name", "context", "work", "outcome")}
+        fields["item_id"] = p["item_id"]
+        if re.search(r"(?:[A-Za-z]:[\\/]|/Users/|/home/|\\\\)", "".join(fields.values())):
+            raise ValueError("请先从共享项目中移除本地文件路径")
+        picked.append(fields)
+    if len(picked) != len(project_ids):
+        raise ValueError("项目条目重复或不存在，请重新选择")
+    return picked
+
+
 def changes(old, new):
     before = {x["item_id"]: x for x in old["items"]}
     after = {x["item_id"]: x for x in new["items"]}
-    return dict(added=[x for k, x in after.items() if k not in before],
-                removed=[x for k, x in before.items() if k not in after],
-                changed=[dict(before=before[k], after=x) for k, x in after.items()
-                         if k in before and x != before[k]])
+    p_before = {x["item_id"]: x for x in old.get("projects", [])}
+    p_after = {x["item_id"]: x for x in new.get("projects", [])}
+    out = dict(added=[x for k, x in after.items() if k not in before],
+               removed=[x for k, x in before.items() if k not in after],
+               changed=[dict(before=before[k], after=x) for k, x in after.items()
+                        if k in before and x != before[k]])
+    if p_before or p_after:
+        out.update(added_projects=[x for k, x in p_after.items() if k not in p_before],
+                   removed_projects=[x for k, x in p_before.items() if k not in p_after],
+                   changed_projects=[dict(before=p_before[k], after=x) for k, x in p_after.items()
+                                     if k in p_before and x != p_before[k]])
+    return out
 
 
 class ProfileStore:
@@ -172,50 +238,68 @@ class ProfileStore:
           CREATE TABLE IF NOT EXISTS discussions (
             id TEXT PRIMARY KEY, head TEXT, snapshot TEXT);
         """)
+        cols = {r[1] for r in db.execute("PRAGMA table_info(versions)").fetchall()}
+        if "projects" not in cols:
+            db.execute("ALTER TABLE versions ADD COLUMN projects TEXT NOT NULL DEFAULT '[]'")
         return db
 
     @staticmethod
     def unpack(row):
         if row:
-            return dict(id=row[0], family=row[1], version=row[2], items=json.loads(row[3]))
+            out = dict(id=row[0], family=row[1], version=row[2], items=json.loads(row[3]))
+            projs = json.loads(row[4]) if len(row) > 4 and row[4] else []
+            if projs:
+                out["projects"] = projs
+            return out
 
     def published(self, source):
         with closing(self.connect()) as db:
             return self.unpack(db.execute(
-                "SELECT id,family,version,items FROM versions WHERE source=?", (source,)).fetchone())
+                "SELECT id,family,version,items,projects FROM versions WHERE source=?", (source,)).fetchone())
 
-    def publish(self, job, ids):
-        items = selected_items(document(job), ids)
+    def source_of(self, ident):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT source FROM versions WHERE id=?", (ident,)).fetchone()
+            return row[0] if row else None
+
+    def publish(self, job, ids, project_ids=None):
+        doc = document(job)
+        items = selected_items(doc, ids)
+        projects = selected_projects(doc, project_ids)
         family = job["profile_family"]
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             found = self.unpack(db.execute(
-                "SELECT id,family,version,items FROM versions WHERE source=?", (job["id"],)).fetchone())
+                "SELECT id,family,version,items,projects FROM versions WHERE source=?", (job["id"],)).fetchone())
             if found:
-                if found["items"] != items:
+                if found["items"] != items or found.get("projects", []) != projects:
                     raise ValueError("本版已确认，请继续编辑生成新草稿")
                 return found
             version = db.execute("SELECT COALESCE(MAX(version),0) FROM versions WHERE family=?",
                                  (family,)).fetchone()[0] + 1
             ident = uuid4().hex
-            db.execute("INSERT INTO versions VALUES (?,?,?,?,?,?)", (
-                ident, family, version, job["id"], job.get("review_target"), json.dumps(items, ensure_ascii=False)))
-            return dict(id=ident, family=family, version=version, items=items)
+            db.execute("INSERT INTO versions (id,family,version,source,target,items,projects) VALUES (?,?,?,?,?,?,?)", (
+                ident, family, version, job["id"], job.get("review_target"),
+                json.dumps(items, ensure_ascii=False), json.dumps(projects, ensure_ascii=False)))
+            out = dict(id=ident, family=family, version=version, items=items)
+            if projects:
+                out["projects"] = projects
+            return out
 
     def resolve(self, ident, target=None):
         with closing(self.connect()) as db:
-            row = db.execute("SELECT id,family,version,items,target FROM versions WHERE id=?", (ident,)).fetchone()
+            row = db.execute("SELECT id,family,version,items,projects,target FROM versions WHERE id=?", (ident,)).fetchone()
             if not row:
                 raise ValueError("找不到已确认的画像版本")
-            snapshot = self.unpack(row)
+            snapshot = self.unpack(row[:5])
             if target:
                 old = target.get("profile_snapshot")
-                if not old or row[4] != target["id"] or snapshot["family"] != old["family"]:
+                if not old or row[5] != target["id"] or snapshot["family"] != old["family"]:
                     raise ValueError("该复核版本不属于此讨论")
                 head = db.execute("SELECT head FROM discussions WHERE id=?", (target["profile_thread"],)).fetchone()
                 if not head or head[0] != target["id"]:
                     raise ValueError("原讨论已有更新，请从最新讨论重新复核")
-                if snapshot["items"] == old["items"]:
+                if snapshot["items"] == old["items"] and snapshot.get("projects", []) == old.get("projects", []):
                     raise ValueError("画像内容未变化，无需重新调度")
             return snapshot
 
@@ -267,7 +351,7 @@ def reusable_research(job):
     return records
 
 
-def seed_profile(coordinator, snapshot, research):
+def seed_profile(coordinator, snapshot, research, *, deep_read=False):
     """Project approved data into the normal validators, excluding execution/turn accounting."""
     from .agenda import Agenda
     records = []
@@ -279,6 +363,13 @@ def seed_profile(coordinator, snapshot, research):
                             title=f'个人画像 V{snapshot["version"]}', text=text, revision=snapshot["id"]))
         findings.append(dict(statement="本人确认的摘要 · " + text, provenance="用户自述",
                              state="supported", quote=text, evidence_refs=[sid], item_id=item["item_id"]))
+    for proj in snapshot.get("projects", []):
+        sid = "PP" + snapshot["id"] + proj["item_id"]
+        text = f'项目「{proj["name"]}」：场景为{proj["context"]}；实现：{proj["work"]}；结果：{proj["outcome"]}'
+        sources.append(dict(id=sid, kind="self_report", path="已确认的项目摘要",
+                            title=f'个人画像 V{snapshot["version"]} · 项目', text=text, revision=snapshot["id"]))
+        findings.append(dict(statement="本人确认的项目摘要 · " + text, provenance="用户自述",
+                             state="supported", quote=text, evidence_refs=[sid], item_id=proj["item_id"]))
     profile = dict(role=PERSONAL, intent="profile_overview", sources=sources, findings=findings)
     for i, row in enumerate([profile, *research]):
         # A0... is reserved for imports. Actual steps start at A1 and keep their original IDs.
@@ -288,7 +379,9 @@ def seed_profile(coordinator, snapshot, research):
         art = dict(status="done", imported=True, cooperative=True, findings=row["findings"],
                    sources=row["sources"], brief=answer[:250], changes=[], unresolved=[])
         if not i:
-            art["unresolved"] = ["仅共享用户确认的摘要，未授权重新核验原始材料。"]
+            art["unresolved"] = (
+                ["首轮仅采用用户筛选确认的能力与项目摘要；如需核查具体代码、指标或技术细节，可调度个人分析（verify_skill）按需深读已授权的原始材料。"]
+                if deep_read else ["仅共享用户确认的摘要，未授权重新核验原始材料。"])
         a = Agenda.ingest(coordinator, task, Reply(answer=answer, artifact=art), "0" + str(i))
         a["discussion_turn"] = 0
         records.append(dict(turn=1, role=row["role"], answer=answer, artifact=a, imported=True))

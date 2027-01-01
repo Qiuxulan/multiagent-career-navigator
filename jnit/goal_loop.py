@@ -2,7 +2,7 @@
 
 import re
 from .proof import P, J, I, L
-from .publication import FINAL
+from .publication import FINAL, is_final_artifact
 
 
 def turn_target(c):
@@ -114,7 +114,7 @@ def current(c):
     plan = next(
         (a for a in reversed(c.artifacts) if a.get("learning", {}).get("routes")), None
     )
-    final = next((a for a in reversed(c.artifacts) if a["intent"] in FINAL), None)
+    final = next((a for a in reversed(c.artifacts) if is_final_artifact(a)), None)
     return plan, final
 
 
@@ -203,7 +203,7 @@ def annotate(result):
     report = result["report"]
     c = result["coordination"]
     acts = c["artifacts"]
-    j = next((a for a in reversed(acts) if a["intent"] in FINAL), None)
+    j = next((a for a in reversed(acts) if is_final_artifact(a)), None)
     if not j:
         return
     nodes = c["evidence"]["nodes"]

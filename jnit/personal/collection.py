@@ -145,10 +145,7 @@ class MaterialCollection:
             if prior and not scoped:
                 self.focus_paths = prior
             files = [f for f in (scoped or files) if not f['revision']]
-        if overview:
-            files = [f for f in files if not f.get('reference_only')]
-        else:
-            files.sort(key=rank)
+        files.sort(key=rank)
         if not overview and words and not named:
             # Filenames can be opaque. A bounded head/tail probe is local only, never itself a citation.
             checked = 0

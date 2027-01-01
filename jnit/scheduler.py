@@ -52,6 +52,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
     if cooperative:
         from .cooperation import Collaboration,restore_pending
         coordinator=Collaboration(goal,strategy)
+        coordinator.has_personal_materials=bool(getattr(personal,"resources",None))
         # The baseline changes task ordering only, not feedback understanding.
         coordinator.router=model
         coordinator.dialogue_enabled=bool(getattr(model,"ask_bounded",None))
@@ -82,9 +83,15 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             if channel:
                 from .revisions import effective
                 coordinator.active_scopes = effective(channel.receipts)
-            carried = seed_profile(coordinator, personal.shared_profile, personal.shared_research)
+            carried = seed_profile(coordinator, personal.shared_profile, personal.shared_research,
+                                   deep_read=bool(getattr(personal, "resources", None)))
             if channel:
                 live.enqueue(coordinator, channel, channel.take())
+        elif cooperative:
+            has_raw_materials = bool(getattr(personal, "resources", None))
+            has_any_profile = bool(has_raw_materials or getattr(personal, "shared_profile", None))
+            coordinator.opening(current, has_materials=has_any_profile)
+            coordinator.has_personal_materials = has_raw_materials
         else:coordinator.opening(current)
         imports = [t for t in carried if t.get("imported")]
         if imports:
@@ -165,6 +172,17 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                 from .council import decide
                 reply=decide(model,history,active)
                 if active.get("event"):reply.artifact["event"]=active["event"]
+            elif cooperative and active["intent"] in ("audit_fit","audit_recommendation","audit_plan"):
+                from .problem_loop import audit_draft
+                reply=audit_draft(model,history,active)
+            elif cooperative and not active.get("event") and not active.get("issue") and (
+                ((active.get("feedback_return") or active.get("closure_reconcile")) and current in ("职业匹配","行业分析"))
+                or (active["intent"]=="revise_candidates" and current=="职业匹配"
+                    and any(a["role"]=="职业匹配" and a["intent"] in ("compare_roles","check_requirements","check_role","revise_candidates")
+                            for a in coordinator.artifacts))
+            ):
+                from .problem_loop import reconcile_return
+                reply=reconcile_return(model,history,active)
             elif graph and active.get("issue"):
                 reply=graph.resolve(model,active)
             elif active and active.get("event"):
@@ -253,7 +271,10 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             if after_artifact:after_artifact(coordinator,channel,record)
             record["evidence_delta"]=dict(issues=[deepcopy(i) for i in graph.issues if number in (i.get("opened_at"),i.get("closed_at"))],open=[i['id'] for i in graph.pending()],raised=[i['id'] for i in graph.issues if i["opened_at"]==number],closed=[i['id'] for i in graph.issues if i.get('closed_at')==number],
                 claims=[dict(id=f["id"],leaves=graph.trace(f["id"]),state=f["state"]) for f in record["artifact"]["findings"]])
-        speakers=[v['role'] for v in result['turns'] if not v.get("receipt_only") and not v.get("artifact",{}).get("council")]
+        speakers=[v['role'] for v in result['turns']
+                  if not v.get("receipt_only")
+                  and not v.get("artifact",{}).get("council")
+                  and not (v.get("dispatch",{}).get("joint") and v.get("artifact",{}).get("problem_driven"))]
         record['completed_handoffs']=sum(a!=b for a,b in zip(speakers,speakers[1:]))
         record['min_handoffs']=min_handoffs
         handoffs=record['completed_handoffs']

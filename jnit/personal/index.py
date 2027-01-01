@@ -126,8 +126,6 @@ def representative_files(files, limit):
         name = Path(f['path']).name.lower()
         if f.get('reference_only') or reference_only(f['path']):
             return 4
-        if re.search(r'模板|模版|template|教学大纲|实验.*要求|作业.*要求', name):
-            return 3
         if re.search(r'简历|个人说明|resume|^cv[._ -]', name):
             return 0
         if name.startswith('readme') or re.search(r'报告|report', name):
@@ -146,23 +144,8 @@ def representative_files(files, limit):
                 active.append(group)
 
     def sample(dirs):
-        # Round-robin recursively so a project with many subdirectories gets one
-        # turn alongside each sibling course or paper directory.
-        def walk(prefix):
-            own = sorted(dirs.get(prefix, []), key=priority)
-            children = {}
-            for directory in dirs:
-                relative = directory[len(prefix)+1:] if prefix else directory
-                if relative and (not prefix or directory.startswith(prefix+'/')):
-                    child = relative.split('/')[0]
-                    children[child] = (prefix+'/' if prefix else '')+child
-            preferred = [f for f in own if priority(f) <= 1]
-            deferred = [f for f in own if priority(f) > 1]
-            streams = ([iter(preferred)] if preferred else []) + [walk(children[k]) for k in sorted(children)]
-            if deferred:
-                streams.append(iter(deferred))
-            return rounds(streams)
-        return walk('')
+        ordered = sorted(dirs, key=lambda d: (min(map(priority, dirs[d])), len(Path(d).parts), d))
+        return rounds(sorted(dirs[d], key=priority) for d in ordered)
 
     return list(islice(rounds(sample(d) for d in sources.values()), limit))
 

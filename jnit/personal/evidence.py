@@ -17,7 +17,7 @@ class EvidenceLedger:
         accepted = []; rejected = []
         if not isinstance(proposed, list):
             proposed = []
-        for item in proposed[:16]:
+        for item in proposed[:8]:
             if not isinstance(item, dict):
                 continue
             ident, quote, fact = (item.get(k, '') for k in ('source', 'quote', 'fact'))

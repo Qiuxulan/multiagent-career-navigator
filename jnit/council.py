@@ -6,7 +6,7 @@ from .advisors import instructions
 from .discourse import neutral
 from .agents import Reply
 from .proof import P,J,I,L,digest,gaps,role_gaps
-from .publication import FINAL
+from .publication import FINAL, is_final_artifact
 from .deliverables import clean
 from .revisions import topics
 from .capabilities import upgrade
@@ -34,7 +34,7 @@ def active_rows(history):
     good=set(state.get("decision_refs",()))
     arts=state["artifacts"]
     plan=next((a for a in reversed(arts) if a.get("learning",{}).get("routes")),None)
-    previous=next((a for a in reversed(arts) if a["intent"] in FINAL),{})
+    previous=next((a for a in reversed(arts) if is_final_artifact(a)),{})
     out={k:[] for k in ROLES}
     hiring=[]
     # Latest direction supersedes research done for the old objective.
@@ -188,7 +188,7 @@ def synthesize(model,history):
     facts={}
     owners={}
     for a in state["artifacts"]:
-        if a["intent"] in FINAL or a.get("branch"):continue
+        if is_final_artifact(a) or a.get("branch"):continue
         for f in a.get("findings",[]):
             if f["id"] in good and not f.get("boundary"):
                 facts[f["id"]]=dict(role=a["role"],text=f["statement"],state=f.get("state"))
@@ -252,7 +252,7 @@ def decide(model,history,dispatch):
         error.executor="四方合议"
         raise error
     # Preserve a real, evidence-backed position taken in the current discussion.
-    start=max((i for i,a in enumerate(state["artifacts"]) if a.get("intent") in FINAL or a is plan),default=-1)
+    start=max((i for i,a in enumerate(state["artifacts"]) if is_final_artifact(a) or a is plan),default=-1)
     for a in state["artifacts"][start+1:]:
         f=a.get("forum") or {}
         role=a["role"]
@@ -336,9 +336,11 @@ def visible_voice(c,a):
     """Public factual speech is composed from live individual rows, not unverified narrative."""
     from .capabilities import live
     role=a["role"]
-    valid=[f for f in a["findings"] if live(c.graph,f["id"])]
-    if a.get("council"):return a["message"]
+    if a.get("council") or a.get("reconciled") or a.get("audited"):return clean(a.get("message") or a.get("brief"))
+    valid=[f for f in a["findings"] if f.get("id") and live(c.graph,f["id"])]
     if a.get("learning",{}).get("routes"):
+        if a.get("intent") in ("compare_paths","check_prerequisites") and a["learning"].get("summary"):
+            return clean(a["learning"]["summary"])
         return plan_line(a["learning"],a.get("intent") in ("draft_path","feedback_redesign"))
     if a["intent"].startswith("feedback_") and a["intent"] in ("feedback_boundary","feedback_confirm","feedback_respond"):
         return re.sub(r"(?:[，,（(【\[]\s*)?A\d+F\d+(?:[）)】\]])?","",re.split(r"\n\s*###",a.get("brief",""))[0]).strip()

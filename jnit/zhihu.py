@@ -137,6 +137,8 @@ def supplement(model,role,task,plan,ident,scope=None,dispatch=None):
     import re
     if (re.search("不联网|不要联网|无需联网|禁止联网|仅用原文",task) or not plan):
         return []
+    if (dispatch or {}).get("intent") == "verify_industry_evidence" or re.search("不是.{0,12}个人观点|不要个人观点", task):
+        return []
     if scope and (scope.get("source_type") or scope.get("allowed_hosts") is not None
                   and not allowed("https://www.zhihu.com/",scope["allowed_hosts"])):
         return []

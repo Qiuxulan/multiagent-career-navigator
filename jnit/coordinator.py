@@ -159,8 +159,12 @@ class Coordinator:
         for proposal in proposals[:4]:self.add(proposal,origin=ident)
         if not proposals and reply.next_role and not self.managed:
             # Backward compatibility is explicit in the trace, not the primary selection rule.
+            import re
+            has_plan = any(a.get('learning', {}).get('routes') for a in self.artifacts)
+            learning_action = ('compare_paths' if (not has_plan and re.search('比较|先修|投入|成本|评估', reply.task or ''))
+                               else ('revise_path' if has_plan else 'draft_path'))
             action={'个人分析':'verify_skill','职业匹配':'revise_candidates',
-                    '行业分析':'verify_premise','学习规划':'revise_path'}.get(reply.next_role)
+                    '行业分析':'verify_premise','学习规划':learning_action}.get(reply.next_role)
             if action and reply.task and reply.reason:
                 self.add(dict(intent=action,question=reply.task,reason=reply.reason,trigger='new_finding',basis_refs=[ident]),origin=ident+' legacy_handoff')
         return artifact

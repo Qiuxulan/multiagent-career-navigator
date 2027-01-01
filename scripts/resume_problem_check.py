@@ -1,4 +1,8 @@
 """Continue an actual material-free check from its retained evidence, without re-searching."""
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
 import sys,json
 from pathlib import Path
 from jnit.scheduler import run

@@ -7,6 +7,11 @@ BLOCKED = {"superseded", "withdrawn", "unverified"}
 FINAL = {"finalize_recommendation", "feedback_impact", "revise_candidates"}
 
 
+def is_final_artifact(a):
+    """Distinguish published final synthesis from intermediate peer-reconciliation revise_candidates."""
+    return bool(a) and a.get("intent") in FINAL and not a.get("reconciled")
+
+
 def admissible(graph, ref):
     node = graph.nodes.get(ref, {})
     return (
