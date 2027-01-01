@@ -1,4 +1,8 @@
 """Turn accounting for archived group and solo runs. No model calls, prompts or excerpts."""
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
 import argparse
 import csv
 import json

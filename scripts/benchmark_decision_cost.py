@@ -1,5 +1,9 @@
 """Paired DeepSeek input ablation. Hold role prompt, reference menu and model fixed."""
-import json, time, argparse, re
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
+import json, time, argparse
 from pathlib import Path
 from jnit.context_budget import evidence, artifact_summaries
 from jnit.cooperation import Collaboration
@@ -40,14 +44,15 @@ def pair(source,target):
         a=advise(m,h,d).artifact
         stats=metrics(m.calls,time.perf_counter()-start)
         ids={k for x in a["findings"] for k in x["evidence_refs"]}
-        art=next(a for a in c.artifacts if a.get("intent")=="feedback_revise_profile")
-        used=any(x["id"] in ids and x.get("provenance")=="用户自述" for x in art["findings"])
+        personal=[a for a in c.artifacts if a["role"]==P]
+        used=any(x["id"] in ids for art in personal for x in art["findings"])
         owners={c.graph.nodes[k].get("role") for k in ids}
         choice=a.get("route_pick")
-        combined=" ".join(f["statement"]for f in a["findings"])
+        plan=next(a["learning"] for a in reversed(c.artifacts) if a.get("learning",{}).get("routes"))
         flags=dict(全有引用=all(x["evidence_refs"]for x in a["findings"]),分工=used,
-                   四方引用={P,J,L,I}<=owners,选择=choice in (0,1),有下一步=any(f["dimension"]=="action" for f in a["findings"]),
-                   两方向=bool(re.search("推荐",combined) and re.search("智能体|大模型",combined)))
+                   四方引用={P,J,L,I}<=owners,选择=type(choice) is int and choice in range(len(plan["routes"])),
+                   有下一步=any(f.get("dimension")=="action" for f in a["findings"]),
+                   多方向=len(plan["routes"])>1)
         rows.append(dict(index=i,mode=variant,metrics=stats,check=flags,artifact=a,calls=m.calls))
         print(i,variant,stats["input"]+stats["output"],round(stats["seconds"],2),flags,flush=True)
         target.write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf-8")

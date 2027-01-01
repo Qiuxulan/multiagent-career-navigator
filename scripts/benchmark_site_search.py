@@ -1,4 +1,8 @@
 """Run four real standalone cases through the project scheduler. Uses paid DeepSeek API."""
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
 import argparse
 import json
 import time

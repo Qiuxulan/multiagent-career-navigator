@@ -7,6 +7,7 @@ __pycache__/
 runs/
 .pytest_cache/
 /refresh_feishu_token.ps1
+/scripts/local/
 
 # Local case files, personal indexes and exports
 /data_example/

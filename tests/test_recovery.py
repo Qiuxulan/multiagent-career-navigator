@@ -9,7 +9,7 @@ from jnit.coordinator import Coordinator
 from jnit.model import Model, IncompleteOutput, ServiceUnavailable
 from jnit.scheduler import run
 from jnit.cancellation import RunStopped
-from test_learning import design
+from tests.test_learning import design
 
 
 def model_stub():

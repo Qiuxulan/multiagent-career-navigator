@@ -52,7 +52,8 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
     if cooperative:
         from .cooperation import Collaboration,restore_pending
         coordinator=Collaboration(goal,strategy)
-        coordinator.router=model if strategy=="dynamic" else None
+        # The baseline changes task ordering only, not feedback understanding.
+        coordinator.router=model
         coordinator.dialogue_enabled=bool(getattr(model,"ask_bounded",None))
     graph=getattr(coordinator,"graph",None)
     channel=inbox if coordinator and hasattr(inbox,"take") else None

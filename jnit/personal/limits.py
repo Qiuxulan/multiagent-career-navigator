@@ -31,7 +31,7 @@ class Limits:
     @classmethod
     def load(cls):
         root = Path(__file__).resolve().parents[2]
-        values = {**dotenv_values(root.parent/'jnit2'/'.env'), **dotenv_values(root/'.env'), **os.environ}
+        values = {**dotenv_values(root/'.env'), **os.environ}
         options = {}
         for name, default in cls.__dataclass_fields__.items():
             raw = values.get('JNIT_PERSONAL_'+name.upper())

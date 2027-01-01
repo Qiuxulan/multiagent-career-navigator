@@ -9,8 +9,8 @@ from jnit.personal.grounding import material_observations
 from jnit.search_constraints import open_status, field_audit
 from jnit.segments import profile_parts, report_parts, plan_parts, review_parts
 from jnit.site_search import run_research
-from test_learning import design
-from test_site_search import Fake, job
+from tests.test_learning import design
+from tests.test_site_search import Fake, job
 
 
 class MaterialScope(TestCase):

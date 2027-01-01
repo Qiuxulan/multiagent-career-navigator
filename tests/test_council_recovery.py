@@ -1,5 +1,5 @@
 import unittest
-from test_council import sample, Votes
+from tests.test_council import sample, Votes
 from jnit.council import decide, L, P
 from jnit.cooperation import Collaboration
 

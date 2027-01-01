@@ -9,7 +9,7 @@ from jnit.learning import course_only,check_work
 from jnit.scheduler import run
 from jnit.personal import PersonalSession
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 
 class Solo:

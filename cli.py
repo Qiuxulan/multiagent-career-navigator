@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--resource', action='append', default=[], help='添加文件、文件夹或公开网址，可重复使用')
     parser.add_argument('--name', default='', help='论文署名匹配用的完整姓名，多个别名用逗号分隔')
     parser.add_argument('--min-handoffs',type=int,default=0,help='群聊最低实际转交数')
-    parser.add_argument("--policy",choices=("evidence","fixed","staged"),default="evidence",help="证据调度、固定轮询或阶段调度")
+    parser.add_argument("--strategy",choices=("dynamic","fixed"),default="dynamic",help="动态调度或固定轮询对照")
     args = parser.parse_args()
     if args.max_turns < 1:
         parser.error("最大轮数应为正整数")
@@ -33,7 +33,7 @@ def main():
         model.site_settings = site_settings({"职业匹配": args.job_sites, "行业分析": args.industry_sites,
                                              "学习规划": args.learning_sites})
         result = run(model, args.question, role=args.role,
-                     first_role=args.first_role, max_turns=args.max_turns, materials=args.materials, resources=resources, names=args.name or names_from_message(args.question), min_handoffs=args.min_handoffs,policy=args.policy)
+                     first_role=args.first_role, max_turns=args.max_turns, materials=args.materials, resources=resources, names=args.name or names_from_message(args.question), min_handoffs=args.min_handoffs,policy="quality",strategy=args.strategy)
     except ValueError as error:
         parser.exit(1, str(error) + "\n")
     for turn in result["turns"]:

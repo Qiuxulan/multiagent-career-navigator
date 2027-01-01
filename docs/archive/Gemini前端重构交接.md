@@ -1,3 +1,7 @@
+# 历史归档
+
+本文件保留旧版设计和交接背景，当前入口、命令和目录请以仓库 README 为准。
+
 # JNIT 前端重构交接说明
 
 给接手重构的 Gemini。请基于当前本地工作区重构前端，保留现有业务能力、接口语义、隐私边界和启动方式。完成后按文末清单验证，并说明改了什么、验证了什么、还有什么没验证。
@@ -11,13 +15,13 @@
 
 | 需要核对的内容 | 本地文件 |
 |---|---|
-| 入口、事件、请求、轮询、历史、资料和私聊 | [web/index.html](web/index.html)、[web/app.js](web/app.js) |
-| 单轮产物、综合报告、开发者数据、HTML 下载 | [web/deliveries.js](web/deliveries.js)、[web/deliveries.css](web/deliveries.css)、[web/style.css](web/style.css) |
+| 入口、事件、请求、轮询、历史、资料和私聊 | [web/index.html](../../web/index.html)、[web/app.js](../../web/app.js) |
+| 单轮产物、综合报告、开发者数据、HTML 下载 | [web/deliveries.js](../../web/deliveries.js)、[web/deliveries.css](../../web/deliveries.css)、[web/style.css](../../web/style.css) |
 | 路由、请求校验、并发、停止、会话继承 | [server.py](server.py) |
-| 资料位置与检索范围 | [jnit/personal/materials.py](jnit/personal/materials.py)、[jnit/site_search.py](jnit/site_search.py) |
-| 私聊和共享条件 | [jnit/clarifications.py](jnit/clarifications.py) |
-| 调度、失败恢复、统计口径 | [jnit/scheduler.py](jnit/scheduler.py)、[jnit/coordinator.py](jnit/coordinator.py) |
-| 消息校验与报告组装 | [jnit/deliverables.py](jnit/deliverables.py)、[公共消息规范](jnit/schemas/message.schema.json)、[四顾问角色与交付规范](四顾问角色与交付规范.md) |
+| 资料位置与检索范围 | [jnit/personal/materials.py](../../jnit/personal/materials.py)、[jnit/site_search.py](../../jnit/site_search.py) |
+| 私聊和共享条件 | [jnit/clarifications.py](../../jnit/clarifications.py) |
+| 调度、失败恢复、统计口径 | [jnit/scheduler.py](../../jnit/scheduler.py)、[jnit/coordinator.py](../../jnit/coordinator.py) |
+| 消息校验与报告组装 | [jnit/deliverables.py](../../jnit/deliverables.py)、[公共消息规范](../../jnit/schemas/message.schema.json)、[四顾问角色与交付规范](../guides/四顾问角色与交付规范.md) |
 
 当前 `app.js` 和 `deliveries.js` 共享全局变量与函数，前者先加载，后者提供 `delivery.attach` 和 `delivery.refresh`。拆分模块时要同步迁移依赖、事件注册和初始化顺序。下载逻辑还会读取 `deliveries.css` 的规则，改文件名或打包方式后要验证导出的文件可以独立打开。
 

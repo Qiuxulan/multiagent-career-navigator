@@ -1,11 +1,15 @@
 """Repeat a previous personal-material question as a fresh group. Uses paid API."""
+if __package__:
+    from ._bootstrap import ROOT
+else:
+    from _bootstrap import ROOT
 import argparse
 import json
 from datetime import datetime
 from pathlib import Path
 
 from jnit.model import Model
-from jnit.clarifications import Inbox
+from jnit.dialog import Room
 from jnit.scheduler import run
 
 
@@ -33,8 +37,10 @@ def main():
                     next=t.get("next_role"),**t["metrics"]["actor"]))
         (out/f"turn-{t['turn']:02d}.json").write_text(json.dumps(t,ensure_ascii=False),encoding="utf8")
     report(dict(start=datetime.now().astimezone().isoformat(),model=m.name,materials=len(resources)))
-    box=Inbox(goal)
-    result=run(m,goal,resources=resources,names=src.get("names",""),on_turn=done,on_recovery=report,inbox=box)
+    box=Room(goal)
+    box.pace="auto"
+    result=run(m,goal,resources=resources,names=src.get("names",""),on_turn=done,on_recovery=report,inbox=box,
+               policy="quality",strategy="dynamic")
     result.update(box.view())
     result["model"]=m.name
     (out/"group.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf8")

@@ -12,7 +12,7 @@ from jnit.context_budget import workflow_ask
 from jnit.deliverables import SCHEMAS, assemble, build_message, publish, validator
 from jnit.scheduler import discussion_view
 from jnit.team import review
-from test_learning import plan
+from tests.test_learning import plan
 
 
 def turn(role="职业匹配",n=1,intent="compare_roles"):
