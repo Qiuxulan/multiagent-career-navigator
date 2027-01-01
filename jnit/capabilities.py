@@ -178,6 +178,11 @@ RULES = "个人材料和测试只支持对应的项目、课程、测试定义�
 
 
 def share(data, history):
+    overview=[]
+    for artifact in history.get("协作状态",{}).get("artifacts",[]):
+        for label in artifact.get("material_overview",[]):
+            if label not in overview:overview.append(label)
+    if overview:data["可按需深读的资料主题（仅线索，不代表掌握）"]=overview[:40]
     info = history.get("协作状态", {}).get("capabilities")
     if info and history.get("调度指令",{}).get("cooperative"):
         data["归属与用途"]="参考资料仅作背景。本人分工按用户说明，项目实现和实际运行结果分别引用各自材料。"

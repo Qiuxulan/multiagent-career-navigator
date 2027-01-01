@@ -128,7 +128,10 @@ class MaterialCollection:
             bulk = f['type'] in {'.csv', '.json'} or f['size'] > 4_000_000
             if overview:
                 return (f['material_id'] not in profiles, f['reference_only'], not important, bulk, not doc, -score)
-            return (-score, bulk, not doc)
+            technical=bool(re.search("代码|实现|训练|测试|接口",' '.join(queries)))
+            auxiliary=bool(re.search(r"(?:^|/)(?:privacy|terms|layout|license)(?:[./]|$)",f['relative_path'],re.I))
+            entry=bool(re.search(r"(?i)^(?:main|server|app|train|model|agent|pipeline|test)[_.-]",name))
+            return (-score,auxiliary,not entry if technical else not doc,bulk,len(Path(f['relative_path']).parts))
         prior = self.focus_paths if supplemental else {}
         self.focus_paths = {}
         if not overview:
@@ -145,7 +148,11 @@ class MaterialCollection:
             if prior and not scoped:
                 self.focus_paths = prior
             files = [f for f in (scoped or files) if not f['revision']]
-        files.sort(key=rank)
+        if overview:
+            from .overview import representatives
+            files=representatives(files,len(files))
+        else:
+            files.sort(key=rank)
         if not overview and words and not named:
             # Filenames can be opaque. A bounded head/tail probe is local only, never itself a citation.
             checked = 0
@@ -176,9 +183,16 @@ class MaterialCollection:
             matched = [f for f in files if relevance(f)]
             if matched:
                 # A precise hit should not force another five unrelated parses.
-                files = sorted(matched, key=lambda f: (-relevance(f), f['reference_only']))
+                files = sorted(matched, key=lambda f: (-relevance(f), rank(f)[1:], f['reference_only']))
             elif any(self.search(q, limit=1, focused=True) for q in queries):
                 files = []
+        if not overview and self.focus_paths:
+            from .overview import unit
+            from collections import defaultdict
+            from itertools import zip_longest
+            grouped=defaultdict(list)
+            for f in files:grouped[unit(f)].append(f)
+            files=[f for part in zip_longest(*grouped.values()) for f in part if f]
         chosen = {}
         for f in files:
             if limit <= 0:

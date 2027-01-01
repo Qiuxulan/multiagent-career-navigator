@@ -77,14 +77,12 @@ class Inbox:
             if artifact.get("learning"):
                 self.plan=deepcopy(artifact["learning"])
                 self.refresh_time()
-        # Group work can continue with project-level evidence. Do not ask the
-        # user to prove ownership after every profile update.
-        if artifact.get("cooperative") and role=="个人分析":
-            return
         note=artifact.get("clarify")
         if isinstance(note,dict) and clean(note.get("question")) and clean(note.get("reason")):
             self.ask(role,role+"-ask",note["question"],note["reason"])
-        elif role in DEFAULTS:
+        elif role in DEFAULTS and not (artifact.get("cooperative") and role=="个人分析"):
+            # Respect project/course assumptions in group work. Explicit,
+            # decision-relevant questions above remain available to the user.
             key,q,why,rule=DEFAULTS[role]
             evidence=[f for f in (artifact.get("findings") or []) if isinstance(f,dict)]
             self_report=role=="个人分析" and evidence and all(

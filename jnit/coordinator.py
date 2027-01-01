@@ -18,6 +18,7 @@ class Coordinator:
         self.scoped=False
         self.rechecking=False
         self.suggestions={}
+        self.protocol_repairs=[]
 
     def opening(self,role):
         intent={'个人分析':'profile_overview','职业匹配':'check_requirements',
@@ -25,7 +26,27 @@ class Coordinator:
         return self.add(dict(intent=intent,question=self.goal,reason='用户发起综合任务',
                              trigger='initial_question',basis_refs=['USER_GOAL']),origin='用户')
 
+    def normalize_request(self,proposal,origin):
+        if not isinstance(proposal,dict):return proposal
+        value=dict(proposal);changes=[]
+        for target,aliases in {"question":("details",),"reason":("why",)}.items():
+            if not isinstance(value.get(target),str) or not value[target].strip():
+                candidate=next((value[k] for k in aliases if isinstance(value.get(k),str) and value[k].strip()),None)
+                if candidate:value[target]=candidate;changes.append(target)
+        if (not isinstance(value.get("question"),str) or not value["question"].strip()) and isinstance(value.get("reason"),str) and value["reason"].strip() and value.get("intent") in SCENARIOS:
+            value["question"]=value["reason"];changes.append("question_from_reason")
+        if not value.get("basis_refs") and isinstance(value.get("evidence_refs"),list):
+            value["basis_refs"]=value["evidence_refs"];changes.append("basis_refs")
+        if not isinstance(value.get("trigger","new_finding"),str) or value.get("trigger","new_finding") not in TRIGGERS:
+            value["trigger_note"]=str(value.get("trigger",""))[:200]
+            value["trigger"]="new_finding";changes.append("trigger")
+        if not value.get("basis_refs") and origin.split()[0] in self.refs:
+            value["basis_refs"]=[origin.split()[0]];changes.append("basis_refs")
+        if changes:self.protocol_repairs.append(dict(origin=origin,fields=changes,original=deepcopy(proposal),normalized=deepcopy(value)))
+        return value
+
     def add(self,proposal,origin):
+        proposal=self.normalize_request(proposal,origin)
         def reject(reason):
             self.rejected.append(dict(origin=origin,proposal=deepcopy(proposal),reason=reason))
             return None
@@ -125,7 +146,7 @@ class Coordinator:
         findings=artifact.get('findings',[])
         if not isinstance(findings,list):findings=[]
         checked=[]
-        for i,finding in enumerate(findings[:12],1):
+        for i,finding in enumerate(findings[:24 if task["role"]=="个人分析" else 12],1):
             if not isinstance(finding,dict) or not isinstance(finding.get('statement'),str):continue
             item=dict(finding,id=ident+'F'+str(i))
             refs=item.get('evidence_refs',[])
@@ -316,7 +337,7 @@ class Coordinator:
 
     def export(self,handoffs):
         return dict(tasks=deepcopy(list(self.tasks.values())),artifacts=deepcopy(self.artifacts),
-                    failures=deepcopy(self.failures),
+                    failures=deepcopy(self.failures),protocol_repairs=deepcopy(self.protocol_repairs),
                     decisions=deepcopy(self.decisions),rejected=deepcopy(self.rejected),
                     completed_handoffs=handoffs,min_handoffs=self.min_handoffs,
                     completion_gaps=self.completion_gaps(handoffs),stop_reason=self.stop_reason)

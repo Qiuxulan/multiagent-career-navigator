@@ -9,7 +9,8 @@ FINAL = {"finalize_recommendation", "feedback_impact", "revise_candidates"}
 
 def is_final_artifact(a):
     """Distinguish published final synthesis from intermediate peer-reconciliation revise_candidates."""
-    return bool(a) and a.get("intent") in FINAL and not a.get("reconciled")
+    return (bool(a) and a.get("intent") in FINAL and not a.get("reconciled") and not a.get("local_update")
+            and (a.get("intent")!="feedback_impact" or bool(a.get("council"))))
 
 
 def admissible(graph, ref):

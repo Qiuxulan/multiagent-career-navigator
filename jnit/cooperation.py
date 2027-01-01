@@ -4,6 +4,7 @@ Only work that can change a deliverable is scheduled. The fixed comparator uses
 the same actions, evidence, permissions and stop conditions, with cyclic slots.
 """
 from copy import deepcopy
+import json
 import re
 
 from .agenda import Agenda, P, J, I, L, JOBS, INDUSTRY, ORDER
@@ -63,6 +64,7 @@ def time_dependent(a, f):
 
 def restore_pending(c, box, tasks):
     """Rebind receipt/issue ids only to runnable tasks. A missing id must never suppress a check."""
+    c.completed_history=[dict(intent=t["intent"],question=t["question"],status=t["status"]) for t in tasks or [] if t["status"] in ("done","resolved","partial")]
     records={e["id"]:e for e in box.receipts}
     for old in tasks or []:
         if old["status"] not in OPEN or old.get("issue") or old.get("peer_repair"):
@@ -119,19 +121,10 @@ class Collaboration(Agenda):
             return None,None
         if not self.has_personal_materials:
             return "reject","当前讨论未提供可深读的本地原始材料，未展示技能或细节按缺口处理，不向个人分析追问"
-        if action=="verify_skill":
-            pending=next((t for t in self.tasks.values()
-                          if t["intent"]=="verify_skill" and t["status"]=="pending" and not t.get("event")),None)
-            if pending:
-                return "merge",pending
-            auto_count=sum(1 for t in self.tasks.values()
-                           if t["intent"]=="verify_skill" and not t.get("event")
-                           and not t.get("feedback_return") and t["status"]!="replaced")
-            if auto_count>=2:
-                return "reject","已核查关键个人材料，其余未展示细节按待验证缺口交学习规划诊断，不反复追问个人分析"
         return None,None
 
     def add(self,proposal,origin):
+        proposal=self.normalize_request(proposal,origin)
         if not origin.startswith("A"):
             if isinstance(proposal,dict) and origin=="问题缺口":
                 verdict,info=self._personal_gate(proposal,origin)
@@ -219,6 +212,8 @@ class Collaboration(Agenda):
         task["returns_sent"]=True
 
     def ingest(self,task,reply,number):
+        if task.get("event") and task.get("intent")=="feedback_impact":
+            reply.artifact["local_update"]=True
         a=super().ingest(task,reply,number)
         a["cooperative"]=True
         self.return_results(task,a)
@@ -266,9 +261,11 @@ class Collaboration(Agenda):
             pick=a["forum"].get("pick")
             if type(pick)==int and pick in range(len(prior.get("options",[]))) and prior["options"][pick]!=prior.get("chosen") and a["forum"].get("refs"):
                 self.dirty.add(a["id"])
-        if is_final_artifact(a):
+        if is_final_artifact(a) and task.get("finalize_approved"):
             self.dirty.clear()
             a["delivery_type"]=reply.artifact.get("delivery_type","conditional")
+            a["goal_checked"]=True
+            a["goal_checks"]=deepcopy(self.goal_review.get("checks",[]))
         elif not a.get("branch") and a["intent"] not in INFORMATION and current(self)[1]:
             self.dirty.add(a["id"])
         # Only surface an actual cross-role dispatch. Do not generate fake exchanges.
@@ -346,6 +343,13 @@ class Collaboration(Agenda):
         return ready
 
     def ready(self):
+        for task in self.tasks.values():
+            if task["status"]=="pending" and task.get("finalize_approved") and (
+                    task.get("approved_artifacts",[a["id"] for a in self.artifacts]) != [a["id"] for a in self.artifacts]
+                    or task.get("approved_context",json.dumps(self.context,ensure_ascii=False,sort_keys=True,default=str)) != json.dumps(self.context,ensure_ascii=False,sort_keys=True,default=str)):
+                task["status"]="replaced"
+                self.goal_review=dict(ready=False,gaps=["汇总前收到新信息，需要重新核对原问题"])
+                self.review_signature=None
         self.observe_conflicts()
         self.fill()
         active=self.eligible()+[t for t in self.tasks.values() if t["status"]=="retry_wait"]
@@ -404,11 +408,7 @@ class Collaboration(Agenda):
                     t=pool[k];method="model_within_priority";reason=clean(v.get("reason")) or t["reason"]
             except (ValueError,RuntimeError,AttributeError):
                 pass
-        joint=(t["intent"] in ("finalize_recommendation","feedback_impact")
-               or (t["intent"]=="revise_candidates" and not t.get("feedback_return")
-                   and not t.get("closure_reconcile")
-                   and t.get("origin") not in ("协作返回","业务闭环核查","问题缺口")
-                   and not str(t.get("origin","")).startswith("A")))
+        joint=t["intent"]=="finalize_recommendation"
         t.update(status="running",cooperative=True,joint=joint,problem_driven=True)
         if t.get("peer_probe"):method="peer_probe"
         if t.get("op")=="exchange":method="peer_reply" if t["origin"].startswith("A") else "open_discussion"

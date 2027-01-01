@@ -91,3 +91,37 @@ class RetrievalTests(unittest.TestCase):
             PersonalSession(
                 self.root, cache_dir=self.base / "cache", retrieval_mode="invalid"
             )
+
+
+class OverviewStructureTests(unittest.TestCase):
+    def test_container_files_and_projects_are_independent_units(self):
+        from jnit.personal.overview import representatives,unit
+        files=[dict(path="project/alpha/docs/report.md"),dict(path="project/alpha/README.md"),
+               dict(path="project/beta/README.md"),dict(path="project/paper.pdf"),
+               dict(path="systems/report.md"),dict(path="statistics/lab.ipynb")]
+        picked=representatives(files,5)
+        self.assertEqual(len({unit(f) for f in picked}),5)
+        self.assertEqual({unit(f)[1] for f in picked},{"project/alpha","project/beta","project/paper.pdf","systems","statistics"})
+
+    def test_code_filename_report_does_not_displace_project_readme(self):
+        from jnit.personal.overview import representatives
+        files=[dict(path="project/alpha/app/report_generator.py"),dict(path="project/alpha/README.md")]
+        self.assertTrue(representatives(files,1)[0]["path"].endswith("README.md"))
+
+    def test_more_than_eight_claims_survive_evidence_pipeline(self):
+        from jnit.personal.grounding import prepare_claims
+        from jnit.personal.evidence import EvidenceLedger
+        sources={f"S{i}":dict(id=f"S{i}",kind="local_file",path=f"unit{i}/report.md",text=f"课程实验主题和原文{i}",category="course") for i in range(20)}
+        rows=[dict(source=k,fact=v["text"],quote=v["text"],basis="material",dimension="知识",status="supported") for k,v in sources.items()]
+        prepared=prepare_claims(rows,sources,{})
+        accepted,rejected=EvidenceLedger().accept(prepared,sources,"个人概览")
+        self.assertEqual(len(accepted),20)
+        self.assertEqual(rejected,[])
+
+
+    def test_shared_wrapper_does_not_hide_courses_and_projects(self):
+        from jnit.personal.overview import representatives,unit
+        rows=[dict(path="wrapper/project/alpha/README.md"),dict(path="wrapper/project/beta/README.md"),
+              dict(path="wrapper/statistics/report.md"),dict(path="wrapper/systems/report.md")]
+        chosen=representatives(rows,4)
+        self.assertEqual(len({unit(r) for r in chosen}),4)

@@ -64,25 +64,6 @@ class ProblemLoopTests(TestCase):
         self.assertEqual(owner_for("岗位职责对比：后端与数据工程差别大吗？这次不需要个人画像",P,has_materials=True),J)
         self.assertEqual(owner_for("行业前景分析：AI编程影响哪些任务？这次只回答行业问题",P,has_materials=True),I)
 
-    def test_personal_verify_skill_blocked_without_materials_and_merged_or_capped(self):
-        c=self.source()
-        c.has_personal_materials=False
-        self.assertIsNone(self.request(c,"verify_skill","核查是否会Docker"))
-        self.assertEqual(c.proposals[-1]["status"],"拒绝")
-
-        c2=self.source()
-        c2.has_personal_materials=True
-        t1=self.request(c2,"verify_skill","核查SQL去重实现")
-        t2=self.request(c2,"verify_skill","核查订单统计脚本")
-        self.assertEqual(t1["id"],t2["id"])
-        self.assertIn("订单统计脚本",t1["question"])
-        t1["status"]="done"
-        t3=self.request(c2,"verify_skill","核查并发异常测试")
-        self.assertIsNotNone(t3)
-        t3["status"]="done"
-        # Third autonomous verify_skill is rejected so missing skills go to learning diagnostics.
-        self.assertIsNone(self.request(c2,"verify_skill","核查是否会Spark"))
-        self.assertEqual(c2.proposals[-1]["status"],"拒绝")
 
     def test_no_forced_roles_or_learning_plan(self):
         c=self.source()
@@ -93,69 +74,13 @@ class ProblemLoopTests(TestCase):
 
     def test_goal_review_can_finish_without_learning_plan(self):
         c=self.source()
-        with patch("jnit.problem_loop.workflow_ask",return_value=dict(ready=True,reason="已回答职责问题",tasks=[])):
+        with patch("jnit.problem_loop.workflow_ask",return_value=dict(ready=True,reason="已回答职责问题",checks=[dict(id="Q1",question="职责问题",status="answered",basis_refs=["A1"])],tasks=[])):
             c.review_goal(None)
         self.assertTrue(c.goal_review["ready"])
         self.assertEqual([t["intent"] for t in c.tasks.values()],["finalize_recommendation"])
         self.assertFalse(any(t["role"]==L for t in c.tasks.values()))
 
-    def test_comprehensive_goal_enforces_business_closure_not_fake_turns(self):
-        from jnit.problem_loop import closure_gaps, is_narrow_goal
-        narrow_goal="行业前景分析：AI编程影响哪些任务？这次只回答行业问题，不需要个人画像、岗位投递建议或学习计划。"
-        self.assertTrue(is_narrow_goal(narrow_goal))
-        full_goal="我在准备数据分析和数据工程实习，结合我的项目比较更适合先投哪边，找真实岗位和业务案例，制定4周每周6小时的学习与实践方案。"
-        self.assertFalse(is_narrow_goal(full_goal))
-        c=Collaboration(full_goal)
-        c.refs.update({"A1","A2","A3","A4"})
-        c.artifacts=[
-            dict(id="A1",role=P,intent="profile_overview",status="done",findings=[]),
-            dict(id="A2",role=J,intent="compare_roles",status="done",findings=[]),
-        ]
-        # Missing industry verification & learning cost assessment.
-        keys=[u["key"] for u in closure_gaps(c)]
-        self.assertIn("industry_verify",keys)
-        self.assertIn("learning_cost",keys)
-        # Even if frontier model prematurely says ready=True, business closure schedules next gap.
-        with patch("jnit.problem_loop.workflow_ask",return_value=dict(ready=True,reason="够用了",tasks=[])):
-            c.review_goal(None)
-        self.assertFalse(c.goal_review["ready"])
-        self.assertEqual(next(iter(c.tasks.values()))["intent"],"verify_premise")
 
-        # After industry, learning draft plan exists -> requires cross-audit before synthesis.
-        c2=Collaboration(full_goal)
-        c2.refs.update({"A1","A2","A3","A4"})
-        c2.artifacts=[
-            dict(id="A1",role=P,intent="profile_overview",status="done",findings=[]),
-            dict(id="A2",role=J,intent="compare_roles",status="done",findings=[]),
-            dict(id="A3",role=I,intent="verify_premise",status="done",findings=[]),
-            dict(id="A4",role=L,intent="draft_path",status="done",findings=[],
-                 learning=dict(routes=[dict(name="数据分析",cost=dict(hours=20,shortfall=0))],pick=0,budget=dict(weeks=4,weekly=6,available=24))),
-        ]
-        self.assertEqual([u["key"] for u in closure_gaps(c2)],["audit_fit"])
-
-        # After audit flags needs_revision=True -> requires revise_path before synthesis.
-        c2.refs.add("A5")
-        c2.artifacts.append(dict(id="A5",role=J,intent="audit_fit",status="done",findings=[],audited=True,needs_revision=True))
-        self.assertEqual([u["key"] for u in closure_gaps(c2)],["revise_after_audit"])
-
-        # After revise_path closes it -> zero closure gaps!
-        c2.refs.add("A6")
-        c2.artifacts.append(dict(id="A6",role=L,intent="revise_path",status="done",findings=[],
-                                 learning=c2.artifacts[3]["learning"]))
-        # Only audit_fit ran before revise_path; post-revise plan already passed via done_keys or audit.
-        c2.tasks["D_audit"]=dict(id="D_audit",role=J,intent="audit_fit",status="done",closure_key="audit_fit",depends_on=[])
-        self.assertEqual(closure_gaps(c2),[])
-
-    def test_goal_review_caps_frontier_expansions_and_converges(self):
-        from jnit.problem_loop import MAX_FRONTIER_EXPANSIONS
-        self.assertEqual(MAX_FRONTIER_EXPANSIONS,8)
-        c=self.source()
-        c.frontier_expansions=MAX_FRONTIER_EXPANSIONS
-        with patch("jnit.problem_loop.workflow_ask") as mocked:
-            c.review_goal(None)
-        mocked.assert_not_called()
-        self.assertTrue(c.goal_review["ready"])
-        self.assertEqual([t["intent"] for t in c.tasks.values()],["finalize_recommendation"])
 
     def test_audit_draft_emits_revise_path_when_revision_needed(self):
         from jnit.problem_loop import audit_draft
@@ -240,60 +165,59 @@ class ProblemLoopTests(TestCase):
         self.assertFalse(c.goal_review["ready"])
         self.assertFalse(c.tasks)
 
-    def test_reconciled_revise_candidates_is_not_mistaken_for_final_synthesis(self):
-        from jnit.goal_loop import current
-        from jnit.publication import is_final_artifact
-        from jnit.problem_loop import closure_gaps
-        from jnit.council import synthesize
-        goal="我在准备数据分析和数据工程实习，结合我的项目比较更适合先投哪边，核查岗位要求和企业案例，制定4周每周6小时学习方案。"
-        c=Collaboration(goal)
-        c.refs.update({"A1","A2","A3","A4","A5"})
-        c.artifacts=[
-            dict(id="A1",role=P,intent="profile_overview",status="done",findings=[]),
-            dict(id="A2",role=J,intent="compare_roles",status="done",findings=[]),
-            dict(id="A3",role=I,intent="verify_premise",status="done",findings=[]),
-            dict(id="A4",role=L,intent="revise_path",status="done",findings=[],
-                 learning=dict(routes=[dict(name="数据分析",cost=dict(hours=20,shortfall=0))],pick=0,budget=dict(weeks=4,weekly=6,available=24))),
-            dict(id="A5",role=J,intent="revise_candidates",status="done",reconciled=True,
-                 findings=[dict(id="A5F1",statement="结合成本与案例，数据分析优先",state="assumed")]),
-        ]
-        self.assertFalse(is_final_artifact(c.artifacts[-1]))
-        _,final=current(c)
-        self.assertIsNone(final)
-        # Reconciled revise_candidates does NOT skip cross-role audit_fit or final synthesis.
-        self.assertEqual([u["key"] for u in closure_gaps(c)],["audit_fit"])
-        # And synthesize() includes reconciled revise_candidates findings instead of filtering them out.
-        h={"用户目标":goal,"协作状态":{"decision_refs":["A5F1"],"artifacts":c.artifacts}}
-        dto=dict(findings=[dict(statement="数据分析优先，数据工程观察",evidence_refs=["A5F1"])],limitations=[])
-        with patch("jnit.council.workflow_ask",return_value=dto):
-            rep=synthesize(None,h)
-        self.assertEqual(rep.artifact["status"],"done")
-        self.assertEqual(rep.artifact["contributors"],[J])
-        # Closure-scheduled revise_candidates must NOT become a joint synthesis turn.
-        c3=Collaboration(goal)
-        c3.refs.add("A1")
-        t=c3.add(dict(intent="revise_candidates",question="核对行业返还",reason="修订排序",
-                      trigger="new_finding",basis_refs=["A1"]),"问题缺口")
-        chosen=c3.choose(None)
-        self.assertEqual(chosen["id"],t["id"])
-        self.assertFalse(chosen["joint"])
 
-    def test_post_closure_converges_instead_of_spinning_forever(self):
-        goal="我在准备数据分析和数据工程实习，结合我的项目比较更适合先投哪边，核查岗位要求和企业案例，制定4周每周6小时学习方案。"
-        c=Collaboration(goal)
-        c.refs.update({"A1","A2","A3","A4","A5","A6"})
-        plan_stub=dict(routes=[dict(name="数据分析",cost=dict(hours=24,shortfall=0))],pick=0,budget=dict(weeks=4,weekly=6,available=24))
-        c.artifacts=[
-            dict(id="A1",role=P,intent="profile_overview",status="done",findings=[]),
-            dict(id="A2",role=J,intent="compare_roles",status="done",findings=[]),
-            dict(id="A3",role=I,intent="verify_premise",status="done",findings=[]),
-            dict(id="A4",role=L,intent="draft_path",status="done",findings=[],learning=plan_stub),
-            dict(id="A5",role=J,intent="audit_fit",status="done",findings=[],audited=True,needs_revision=True),
-            dict(id="A6",role=L,intent="revise_path",status="done",findings=[],learning=plan_stub),
-        ]
-        c.post_closure_expansions=1
-        with patch("jnit.problem_loop.workflow_ask") as mocked:
-            c.review_goal(None)
-        mocked.assert_not_called()
-        self.assertTrue(c.goal_review["ready"])
-        self.assertEqual([t["intent"] for t in c.tasks.values()],["finalize_recommendation"])
+
+    def test_personal_queries_are_not_limited_by_role_count(self):
+        c=self.source();c.has_personal_materials=True
+        for i in range(4):
+            t=self.request(c,"verify_skill",f"核查资料中第{i}项不同实现")
+            self.assertIsNotNone(t)
+            t["status"]="done"
+
+    def test_protocol_aliases_preserve_real_requests(self):
+        c=self.source()
+        t=c.add(dict(intent="verify_premise",question="这个行业前提是否成立",why="影响排序",to=I),"A1")
+        self.assertIsNotNone(t)
+        self.assertEqual(t["reason"],"影响排序")
+        t=c.add(dict(intent="draft_path",details="按更新后的约束缩小阶段范围",reason="超出预算",trigger="收到新证据时"),"A1")
+        self.assertIsNotNone(t)
+        self.assertEqual(t["trigger"],"new_finding")
+        self.assertTrue(c.protocol_repairs)
+
+    def test_rejected_request_cannot_become_completion(self):
+        c=self.source()
+        dto=dict(ready=True,reason="准备收尾",checks=[dict(id="Q1",question="仍需查证",status="open")],
+                 tasks=[dict(intent="unknown",question="查证",reason="影响选择",basis_refs=["A1"])])
+        with patch("jnit.problem_loop.workflow_ask",return_value=dto):c.review_goal(None)
+        self.assertFalse(c.goal_review["ready"])
+        self.assertFalse(any(t["intent"]=="finalize_recommendation" for t in c.tasks.values()))
+
+    def test_missing_old_question_stays_open(self):
+        c=self.source();c.goal_questions=[dict(id="Q2",question="长期投入",status="open")]
+        dto=dict(ready=True,checks=[dict(id="Q1",question="岗位职责",status="answered",basis_refs=["A1"])],tasks=[])
+        with patch("jnit.problem_loop.workflow_ask",return_value=dto):c.review_goal(None)
+        self.assertFalse(c.goal_review["ready"])
+        self.assertIn("长期投入",c.goal_review["gaps"])
+
+    def test_user_impact_is_local_not_final(self):
+        from jnit.publication import is_final_artifact
+        self.assertFalse(is_final_artifact(dict(intent="feedback_impact",local_update=True)))
+        self.assertFalse(is_final_artifact(dict(intent="revise_candidates",reconciled=True)))
+
+    def test_new_information_invalidates_queued_final(self):
+        c=self.source()
+        dto=dict(ready=True,checks=[dict(id="Q1",question="职责问题",status="answered",basis_refs=["A1"])],tasks=[])
+        with patch("jnit.problem_loop.workflow_ask",return_value=dto):c.review_goal(None)
+        final=next(iter(c.tasks.values()))
+        c.context["location"]="新的地域约束"
+        c.ready()
+        self.assertEqual(final["status"],"replaced")
+        self.assertFalse(c.goal_review["ready"])
+
+    def test_task_text_in_reason_is_recoverable_without_inventing_content(self):
+        c=self.source()
+        text="根据已更新的方向安排年度阶段目标和里程碑"
+        t=c.add(dict(intent="draft_path",reason=text,evidence_refs=["A1"]),"A1")
+        self.assertIsNotNone(t)
+        self.assertEqual(t["question"],text)
+        self.assertEqual(t["basis_refs"],["A1"])

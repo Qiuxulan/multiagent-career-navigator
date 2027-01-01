@@ -100,7 +100,7 @@ def dispatch_prompt(task):
         if role == "职业匹配":
             instruction += " 行业前景缺口通过 verify_premise、compare_industries 或 assess_risk 请求行业分析，写清影响哪个候选；不直接搜索知乎。"
         return ("\n"+instruction+" 交付"+output+"。发现会改变方向排序、可行性或验收边界的跨角色问题时，通过 dispatch_proposals 提出具体任务，同一角色可以再次处理不同问题。学习规划可提前比较准备成本或先修，不能因为其他角色未交齐报告而推迟。已请求核查的问题返回后会送回原请求方修订，不要重复请求同一证据。"
-                "严禁把岗位要求中出现但用户材料从未提及的技能、缺失材料或次要细节反复派给个人分析（verify_skill）；未展示的能力直接作为待验证缺口交由学习规划诊断，只有用户材料里确有相关项目且关键细节会影响排序时才合并提出一项 verify_skill。"
+                "首次未展示的技能不等于没有材料。参考资料主题线索，只有核查会影响排序、先修或可行性时才向个人分析提出具体verify_skill；已查无新线索时保留边界，不重复追问。"
                 '补查岗位时可附 search_constraints 对象，例如 {"source_type":"company_official","required_fields":["投递状态","Python要求"]}。'
                 '仅明确指定官网时用 company_official。行业可用 enterprise_disclosure 或 official_statistics。'
                 '格式 [{"intent":"允许的动作","question":"需要查什么","reason":"结论会怎样变","basis_refs":["依据编号"],"trigger":"new_finding"}]，否则填空数组。')

@@ -5,6 +5,27 @@ from jnit.dialog import Room
 
 
 class QuestionGraceTests(TestCase):
+    def test_personal_cooperative_question_uses_existing_grace(self):
+        box=Room("长期职业方向规划")
+        box.question_grace_seconds=.04
+        question="你更希望长期做研究还是工程落地？"
+        box.observe("个人分析",dict(cooperative=True,clarify=dict(
+            question=question,reason="影响主方向与备选方向的排序")),"")
+        self.assertEqual(box.items["个人分析-ask"]["question"],question)
+        started=monotonic()
+        box.wait_for_answers()
+        self.assertGreaterEqual(monotonic()-started,.03)
+        self.assertEqual(box.items["个人分析-ask"]["status"],"open")
+        box.submit("更希望做工程落地","个人分析",key="个人分析-ask")
+        self.assertEqual(len(box.take()),1)
+
+    def test_cooperative_profile_does_not_add_ownership_question(self):
+        box=Room("长期职业方向规划")
+        box.observe("个人分析",dict(cooperative=True,
+            findings=[dict(provenance="项目或团队结果")],
+            unresolved=["材料未写明个人贡献"]),"")
+        self.assertFalse(box.items)
+
     def room(self,seconds=.04):
         box=Room("方向规划")
         box.question_grace_seconds=seconds

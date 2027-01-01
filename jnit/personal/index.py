@@ -246,7 +246,7 @@ class MaterialIndex:
                     name = entry.name
                     suffix = os.path.splitext(name)[1].lower()
                     if (suffix not in TEXT | {'.pdf', '.docx'} or name.startswith(('.', '~$'))
-                            or re.search(r'(?i)(secret|credential|token|password|对话|chat_history)', name)):
+                            or re.search(r'(?i)(secret|credential|token|password|对话|chat_history|^(?:chatgpt|gemini|claude)[_ -].*\.(?:txt|md|json)$)', name)):
                         stats['excluded'] += 1
                         continue
                     if len(self.catalog) >= limit:

@@ -24,14 +24,14 @@ class Page(HTMLParser):
         super().__init__();self.parts=[];self.meta={};self.links=[];self.hidden=0
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
-        if tag in ('script','style','noscript'):self.hidden+=1
+        if tag in ('script','style','noscript','nav','footer'):self.hidden+=1
         if tag=='meta':
             key=a.get('name',a.get('property','')).lower()
             self.meta.setdefault(key,[]).append(a.get('content',''))
         if tag=='a' and a.get('href'):self.links.append(a['href'])
         if tag in ('p','div','section','h1','h2','h3','li','br'):self.parts.append('\n')
     def handle_endtag(self,tag):
-        if tag in ('script','style','noscript'):self.hidden=max(0,self.hidden-1)
+        if tag in ('script','style','noscript','nav','footer'):self.hidden=max(0,self.hidden-1)
     def handle_data(self,data):
         if not self.hidden:self.parts.append(data)
     def text(self):
@@ -75,7 +75,15 @@ class RemoteSource:
         if self.manifest.exists():
             saved=json.loads(self.manifest.read_text('utf8'))
             target=self.base/saved['target']
-            if time.time()-saved.get('fetched_at',0)<3600 and target.exists():return target,saved
+            if time.time()-saved.get('fetched_at',0)<3600 and target.exists():
+                if saved.get('kind')=='github_profile' and not saved.get('profile_format'):
+                    page=target/'page.md'
+                    if page.exists():
+                        text=page.read_text(encoding='utf-8')
+                        page.write_text(profile_text(text,saved.get('url',self.resource['location']),saved.get('visible_repositories',[])),encoding='utf-8')
+                        saved['profile_format']=1
+                        self.manifest.write_text(json.dumps(saved,ensure_ascii=False),'utf-8')
+                return target,saved
         url=self.resource['location'];parts=urlsplit(url)
         segments=parts.path.strip('/').split('/')
         if parts.hostname in ('github.com','www.github.com') and len(segments)>=2 and segments[0] and segments[1]:
@@ -155,8 +163,9 @@ class RemoteSource:
             repos = sorted({urlsplit(link).path.rstrip('/') for link in page.links
                             if urlsplit(urljoin(final, link)).hostname == address.hostname
                             and re.fullmatch(pattern, urlsplit(link).path, re.I)})
+            (folder/'page.md').write_text(profile_text(text,final,repos[:50]),encoding='utf-8')
             return self.save(folder, kind='github_profile', url=final,
-                             visible_repositories=repos[:50])
+                             visible_repositories=repos[:50],profile_format=1)
         paper_links=page.meta.get('citation_pdf_url',[])
         linked_pdfs=list(dict.fromkeys(link for link in page.links if urlsplit(link).path.lower().endswith('.pdf')))
         if self.resource['category']=='paper' or authors or urlsplit(final).hostname in ('arxiv.org','www.arxiv.org') or len(linked_pdfs)==1:
@@ -172,3 +181,11 @@ class RemoteSource:
                 except (ValueError,OSError,requests.RequestException) as error:
                     return self.save(folder,kind='web',url=final,authors=authors,warning='论文页面已读取，全文获取失败：'+type(error).__name__)
         return self.save(folder,kind='web',url=final,authors=authors)
+
+
+def profile_text(text,url,repositories):
+    """Preserve observed repository links ahead of site navigation, never infer skills."""
+    marker=re.search(r"(?im)^\s*(?:Popular repositories|Pinned)\s*$",text)
+    body=text[marker.start():] if marker else text
+    links="\n".join("- https://github.com"+r for r in repositories)
+    return "# GitHub 主页\n原文 "+url+"\n页面可见仓库链接（不表示已读取实现）\n"+links+"\n\n"+body

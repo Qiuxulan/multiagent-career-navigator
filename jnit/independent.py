@@ -13,7 +13,7 @@ PROFILE = """你是个人分析顾问。只做个人能力核验和求职材料�
 "skills":[{"name":"岗位能力","level":"本人分工/项目证据/团队分工/可迁移/自述/未展示","basis":"材料支持的具体工作或清楚说明证据缺口","test":"最小验证动作与通过线","refs":["M1"]}],
 "resume":[{"text":"适合放进简历的一句中文，动作+对象+方法+可核实结果","boundary":"不可扩大的具体表述与原因","refs":["M1"]}],
 "interview":[{"question":"面试官具体追问","demo":"应展示哪个输入，做什么对照，如何解释结果","refs":["M1"]}]}
-选择与目标最相关的1到3个项目，多个相关项目各保留一项。至少4项技能，包含每项指定能力及未证明的能力。将队友负责的工作单列团队分工，未展示项 refs 为空。给出1至3条简历语句、2个具体追问。每个字段最多100字。只可引用输入编号，不要把编号写入正文。
+针对明确的局部目标时展开1到3个相关项目，首次整体画像按补充要求覆盖不同项目。技能依据实际材料列出，优先保留已展示能力；只有用户明确问到而材料没有支持时才列未展示项。将队友负责的工作单列团队分工，未展示项 refs 为空。给出1至3条简历语句、2个具体追问。每个字段最多100字。只可引用输入编号，不要把编号写入正文。
 分工按原文逐个动作核实。分工之后无主语的句子只能算项目产物，尤其是团队校验表，不能写成由本人制作。材料只展示项目结果时，级别为项目证据，团队分工用于材料明确说明他人负责。没有原文明确的本人分工，简历用“项目实现了…”的项目级表述，不得归为本人贡献。无署名则只说项目或可迁移能力。样本数、指标和分母要准确，优先引用K，遇到旧数字冲突指出差异。不能称线上提升或自己部署。自述不是独立证明，定义代码不能证明真实运行。"""
 
 
@@ -42,7 +42,8 @@ def task_evidence(e,task):
 def profile(model,task,session,reply):
     from .profiles import identify
     previous = getattr(session, "previous_profile", None)
-    ev,trace=collect(session,task,existing=reply.personal.get("sources",[]),trace=reply.personal.get("trace"))
+    overview=reply.personal.get("trace",{}).get("phase")=="overview"
+    ev,trace=collect(session,task,existing=reply.personal.get("sources",[]),trace=reply.personal.get("trace"),overview=overview)
     task_evidence(ev,task)
     for i, skill in enumerate((previous or {}).get("skills", []), 1):
         if skill.get("level") != "未展示":
@@ -57,14 +58,18 @@ def profile(model,task,session,reply):
     valid=set(rows)|{c["id"] for c in ev["calculations"]}
     data=dict(用户目标=short(task,1000),材料=packet(ev,520))
     prompt = PROFILE
+    if overview:
+        data["已核验画像"]=[dict(fact=c["fact"],dimension=c.get("dimension"),basis=c.get("basis")) for c in reply.personal.get("claims",[])]
+        prompt += "\n首次画像应覆盖本批材料中的课程、论文与不同项目。skills最多24项，各字段控制在40字以内，不因目标词省略其他经历。projects覆盖本批已读的不同独立项目，最多6项，不因为旧报告只列3项就沿用。课程与论文信息放在skills；不同项目的工程能力也要在skills分别保留。沿用课程掌握大部分、项目核心参与约定，并保留原文归属边界。未看到独立分工不妨碍记录项目参与与项目实践技能，不要以一条“本人分工未展示”代替多个已提供项目的能力。具体独立实现的模块没有证据时单独保留边界。简历建议1条，追问2条，优先保留经历覆盖。"
+        data["资料覆盖范围"]=trace.get("overview_coverage",{})
     if previous:
         data["上版草稿"] = {key: [{k: v for k,v in row.items() if k not in ("item_id","refs")}
                                for row in previous.get(key, [])] for key in ("skills","resume","projects","interview")}
         data["本次修改"] = task[-1000:]
         prompt += "\n结合上版草稿修订，保留无关内容。U0 是本轮输入，U1 起为上版能力，仅以 U 为依据时按自述处理。不得据此推断独立开发。"
     dto=workflow_ask(model,"solo.profile",prompt,data,dict(data,材料=packet(ev,260)))
-    projects=records(dto.get("projects"),("name","context","work","outcome"),valid,3)
-    skills=records(dto.get("skills"),("name","level","basis","test"),valid,9)
+    projects=records(dto.get("projects"),("name","context","work","outcome"),valid,6 if overview else 3)
+    skills=records(dto.get("skills"),("name","level","basis","test"),valid,24 if overview else 9)
     resume=records(dto.get("resume"),("text","boundary"),valid,3)
     interview=records(dto.get("interview"),("question","demo"),valid,4)
     def assigned(refs):

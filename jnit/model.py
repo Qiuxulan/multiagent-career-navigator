@@ -166,7 +166,7 @@ class Model:
         return self._json(system, data, stage)
 
     def _json(self, system, data, stage=None, *, research=None, workflow=None, smaller=None):
-        limits = {'plan': 1400, 'profile': 3200, 'review': 1200}
+        limits = {'plan': 2600, 'profile': 2400, 'review': 1200}
         if stage=="profile" and isinstance(data,dict) and data.get("画像阶段")=="focused":
             limits["profile"]=4200
         payload = dict(model=self.name, temperature=0.2, max_tokens=limits.get(stage, 2000),
@@ -176,7 +176,7 @@ class Model:
         if research:
             payload.update(temperature=0, max_tokens=1000 if research == 'plan' else 4600)
         if workflow:
-            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
+            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":6500,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
                    "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":1100, "dispatch.reconcile":1200, "dispatch.audit":1200, "discussion.summary":1800,
                    "zhihu.plan":800,"zhihu.select":2000}[workflow]
@@ -201,7 +201,8 @@ class Model:
                     and isinstance(data,dict) and (
                         (research=="plan" and data.get("产出规则") and not data.get("同伴补查"))
                         or (workflow=="path.resources" and data.get("检索结果"))
-                        or workflow in ("zhihu.plan","zhihu.select")
+                        or workflow in ("zhihu.plan","zhihu.select","solo.profile")
+                        or stage in ("plan","profile","review")
                         or (research=="report" and data.get("仅提取本批原文")))):
                 event["structured_pass"]=True
             if workflow=="path.design" and isinstance(data,dict) and data.get("调度指令") and "本次预算" in data:
@@ -281,7 +282,7 @@ class Model:
                                              {"role": "user", "content": json.dumps(smaller, ensure_ascii=False, separators=(',', ':'))}])
                 elif stage and attempt == 0:
                     instruction = {'plan': '仅列最重要的四组资料和两个查询。',
-                                   'profile': '只保留最有依据的三条 claims、关键缺口和必要的转交，不再补查。',
+                                   'profile': '本批每份有效材料保留一条短判断和连续原句，删除重复文字，保留来源编号，不再请求补查。',
                                    'review': '每项仅给 index、verdict 和不超过20字的 reason。'}[stage]
                     retry_system = system + '\n上次输出不完整。只返回完整 JSON。' + instruction
                     payload = dict(payload, max_tokens=min(4800, limits[stage]*2),
@@ -324,6 +325,19 @@ class Model:
 
 def structured_result(value, data, stage):
     """Check minimum coverage before the normal product/grounding validators."""
+    if stage == "personal.plan":
+        return isinstance(value.get("groups"),list) or isinstance(value.get("queries"),list)
+    if stage == "personal.profile":
+        from .personal.grounding import recover
+        sources=data.get("本轮材料",{})
+        return isinstance(value.get("claims"),list) and all(isinstance(c,dict)
+            and c.get("source") in sources and recover(sources[c["source"]].get("text",""),c.get("quote"))
+            for c in value["claims"])
+    if stage == "personal.review":
+        wanted={v["index"] for v in data.get("checks",[])}
+        return isinstance(value.get("verdicts"),list) and wanted <= {v.get("index") for v in value["verdicts"] if isinstance(v,dict) and v.get("verdict") in ("supported","inferred","unsupported")}
+    if stage == "solo.profile":
+        return all(isinstance(value.get(k),list) and value[k] for k in ("projects","skills","resume","interview"))
     if stage=="research.plan":
         from .site_search import _terms, PRODUCT_CODE
         required=set(PRODUCT_CODE.findall(data.get("本轮",""))).intersection(data["产出规则"])

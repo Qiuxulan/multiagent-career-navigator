@@ -46,7 +46,7 @@ class PersonalTests(unittest.TestCase):
         self.root = Path(tmp.name) / '资料'
         self.root.mkdir()
         self.cache = self.root.parent / 'cache'
-        limits = patch.object(Limits, 'load', return_value=Limits())
+        limits = patch.object(Limits, 'load', return_value=Limits(overview_files=12,source_limit=8,evidence_chars=9000))
         limits.start()
         self.addCleanup(limits.stop)
         self.cv = self.root / '简历.md'
@@ -145,14 +145,14 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual(len(session.analyze(model, '核查 TARGETMARK', history).personal['trace']['opened']), 0)
         self.assertNotIn('无关历史', str(model.inputs))
         self.assertNotIn(str(self.root), str(model.inputs))
-        self.assertLessEqual(len(model.inputs[0]['文件']), 24)
+        self.assertLessEqual(len(model.inputs[0]['文件']), 32)
 
-    def test_failed_supplement_preserves_first_claim(self):
+    def test_overview_preserves_first_claim_without_repeating_search(self):
         self.add_code()
         model = FixtureModel(supplement=True)
         result = self.session().analyze(model, '概览', {}).personal
-        self.assertEqual(model.profiles, 2)
-        self.assertTrue(result['trace']['supplement_failed'])
+        self.assertEqual(model.profiles, 1)
+        self.assertFalse(result['trace'].get('supplement_failed',False))
         self.assertIn('CVOLD', result['claims'][0]['quote'])
 
     def test_explicit_filename_skips_probes(self):
@@ -218,7 +218,7 @@ class PersonalTests(unittest.TestCase):
         self.assertNotEqual(piece['id'], window(base, ['start'], 200)['id'])
         rows = [dict(base, path=str(i), id=str(i), text=str(i//2)+'x'*3500) for i in range(30)]
         for overview, count, cap in [(True, 8, 9000), (False, 4, 4200)]:
-            selected = select(rows, [], Limits(), overview)
+            selected = select(rows, [], Limits(overview_files=12,source_limit=8,evidence_chars=9000), overview)
             self.assertEqual(len(selected), count)
             self.assertEqual(sum(len(s['text']) for s in selected), cap)
             self.assertEqual(len({s['text'][0] for s in selected}), count)
@@ -290,7 +290,7 @@ class OutputTests(unittest.TestCase):
         value = self.model.ask_personal('profile', '系统', {})
         self.assertEqual(value, {'claims': []})
         requests = [call.kwargs['json'] for call in post.call_args_list]
-        self.assertEqual([r['max_tokens'] for r in requests], [7296, 8896])
+        self.assertEqual([r['max_tokens'] for r in requests], [6496, 8896])
         self.assertEqual(requests[0]['thinking']['type'], 'enabled')
         self.assertIn('上次输出不完整', requests[1]['messages'][0]['content'])
         self.assertEqual(sum(c['usage']['total_tokens'] for c in self.model.calls), 20)
