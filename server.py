@@ -27,6 +27,7 @@ from jnit.site_search import RULES, site_settings
 def create_app(model_factory=Model, *, archive_dir=None):
     app = Flask(__name__, static_folder="web", static_url_path="/assets")
     app.config["MAX_CONTENT_LENGTH"] = 80_000
+    app.config["QUESTION_GRACE_SECONDS"] = 30 if model_factory is Model else 0
     jobs, lock = {}, Lock()
     stop_events = {}
     inboxes = {}
@@ -536,6 +537,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
             try:
                 check_stop()
                 personal = PersonalSession(resources=resources, names=names, state=prior_personal)
+                box.question_grace_seconds=app.config["QUESTION_GRACE_SECONDS"]
                 personal.previous_profile = previous_doc
                 personal.local_profile = local_doc
                 personal.shared_profile = snapshot

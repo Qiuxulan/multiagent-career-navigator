@@ -152,6 +152,9 @@ class Room(Inbox):
         self.sealed = False
         self.receipts = []
         self.pending = []
+        self.question_grace_seconds = 0
+        self.question_deadline = None
+        self.graced_questions = set()
         self.prior = []
         if parent:
             with parent.lock:
@@ -160,6 +163,7 @@ class Room(Inbox):
                 self.items = deepcopy(parent.items)
                 self.receipts = deepcopy(parent.receipts)
                 self.prior = deepcopy(parent.receipts)
+                self.graced_questions.update((q["key"],q["question"]) for q in self.items.values())
 
     def ask(self, role, key, question, reason):
         with self.lock:
@@ -378,6 +382,33 @@ class Room(Inbox):
             self.signal.notify_all()
             return True
 
+    def wait_for_answers(self):
+        """Give newly displayed questions one grace window without consuming replies."""
+        from time import monotonic
+        with self.signal:
+            fresh={(q["key"],q["question"]) for q in self.items.values()
+                   if q["status"]=="open"} - self.graced_questions
+            if not fresh or self.question_grace_seconds<=0 or self.solo:
+                return
+            self.graced_questions.update(fresh)
+            if self.pending or self.sealed:
+                return
+            started=monotonic()
+            self.question_deadline=started+self.question_grace_seconds
+            try:
+                while not self.pending and not self.sealed:
+                    check_stop()
+                    if not any(q["status"]=="open" and (q["key"],q["question"]) in fresh
+                               for q in self.items.values()):
+                        break
+                    remaining=self.question_deadline-monotonic()
+                    if remaining<=0:
+                        break
+                    self.signal.wait(min(.2,remaining))
+            finally:
+                self.waited+=monotonic()-started
+                self.question_deadline=None
+
     def wait_for_decision(self, plan):
         from time import monotonic
         if self.pace=="auto" or self.approved or not plan:return
@@ -418,7 +449,10 @@ class Room(Inbox):
 
     def view(self):
         with self.lock:
+            from time import monotonic
+            from math import ceil
             data = super().view()
+            data["question_wait_seconds"]=max(0,ceil(self.question_deadline-monotonic())) if self.question_deadline else 0
             data.update(
                 paused=self.paused,pace=self.pace,decision_window=self.gate.get("mode") if self.gate else None,
                 interaction_seconds=round(self.waited,3),
@@ -429,6 +463,7 @@ class Room(Inbox):
 
     def restore_public(self, job):
         self.items = {v["key"]: v for v in job.get("questions", [])}
+        self.graced_questions.update((q["key"],q["question"]) for q in self.items.values())
         self.receipts = deepcopy(job.get("feedback", []))
         self.plan = latest({"已有发言": job.get("context", []) + job.get("turns", [])})
         self.summaries = {

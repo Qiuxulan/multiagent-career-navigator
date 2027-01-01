@@ -100,6 +100,9 @@ export function readingRoom({room,getRun,error}){
       const work=label[role];
       const speaking=run.turns?.at(-1)?.artifact?.forum;
       $('thinking-role').textContent=work?role+(speaking?'在回应刚才的建议':work)+'…':'正在整理材料…';
+      if(run.question_wait_seconds>0){
+        $('thinking-role').textContent='等待你的回答，还剩 '+run.question_wait_seconds+' 秒；超时后继续讨论';
+      }
     }
     $('changes-open').hidden=!run.report?.edition?.history?.length;
     if (run.report?.edition?.choice) $('topbar-title').textContent=run.report.edition.choice+' · 求职准备';

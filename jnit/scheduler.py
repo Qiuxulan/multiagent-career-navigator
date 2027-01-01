@@ -259,6 +259,8 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         handoffs=record['completed_handoffs']
         following=None
         if channel:
+            if len(result["turns"])<max_turns and hasattr(channel,"wait_for_answers"):
+                channel.wait_for_answers()
             live.enqueue(coordinator,channel,channel.take())
         cost=metrics(getattr(model,"calls",[]),0)
         if token_limit and cost["input"]+cost["output"]>=token_limit:
