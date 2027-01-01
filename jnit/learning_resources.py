@@ -40,7 +40,19 @@ def duration(quote):
     return round(hours, 2) if 0 < hours < 10000 else None
 
 
-def find_resources(model, queries, ident, *, courses=False):
+def use_catalog(model):
+    from .learning_catalog import INDEX, SEARCH
+    from .site_search import allowed
+    hosts = domains(getattr(model, "site_settings", {}).get("学习规划", []))
+    return (getattr(model, "learning_catalog", False) is True
+            and (not hosts or allowed(INDEX, hosts) or allowed(SEARCH, hosts)))
+
+
+def find_resources(model, queries, ident, *, courses=False, route=None, goal=""):
+    if use_catalog(model):
+        from .learning_catalog import catalog
+        hosts = domains(getattr(model, "site_settings", {}).get("学习规划", []))
+        return catalog(model, route, queries, ident, goal, hosts)
     override = domains(getattr(model,'site_settings',{}).get("学习规划",[]))
     plan = []
     for row in queries if isinstance(queries,list) else []:
@@ -109,15 +121,17 @@ def resource_lines(rows, courses=False):
     lines=["### L05　学习资源与练习"]
     if not rows:
         return lines+["缺少可定位的资源正文。保留本地练习，不假设课时或费用。"]
+    if any(r["platform"] in ("csdiy.wiki","github.com") for r in rows):
+        lines.append("只选读与本周产物相关的部分，阅读和练习包含在原排期中。Star 为查询日的参考值，未验证仓库可运行性。")
     for r in sorted(rows,key=lambda x:x["hours"] is None):
-        when=(f'{r["kind"]} {r["hours"]:g}h' if r["hours"] is not None else '时长待核，不计入课程总时长')
+        when=(f'{r["kind"]} {r["hours"]:g}h' if r["hours"] is not None else '选读用时按任务预算安排' if r.get("time_quote") else '时长待核，不计入课程总时长')
         title=re.sub(r"[\[\]\r\n]","",r['title'])[:65]
         url=r["url"].replace(")", "%29")
         fee=fee_evidence(r["fee"]) or "未核实"
         lines.append(f'- [{title}]({url}) · {r["platform"]} · {r["language"]} · {r["chapter"]}。{r["use"]}。{when}。费用依据 {fee}。先修 {r["prereq"]}。备选 {r["alternative"]}')
-        if r['time_quote']:
+        if r['time_quote'] and r["platform"] != "csdiy.wiki":
             lines.append(f'  时长原文　{r["time_quote"]}')
-    if courses and not any(r["hours"] for r in rows):
+    if courses and not any(r["hours"] or r["time_quote"] for r in rows):
         lines.append("暂未获得可换算时长的原文，以上为备查资源。")
     if any(not r["hours"] for r in rows):
         lines.append("无时长的资料先用任务中的阅读时间试读 15 分钟，记录已读进度后再估算剩余时间。")

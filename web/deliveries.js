@@ -311,12 +311,12 @@ export function renderLearningPlanHtml(data) {
     out += '<h4>可核验学习资源</h4>';
     const cards = data.resources.map(r => {
       const timeMeta = r.hours === null || r.hours === undefined
-        ? '标称时长待核'
+        ? (r.time_quote ? '选读用时按任务预算安排' : '标称时长待核')
         : `${prettyNumber(r.hours)} h${r.time_quote ? ` · ${r.time_quote}` : ''}`;
       return (
         `<div class="reading">` +
-        `<div class="reading-title">${externalLink(r.url, r.chapter || r.title)}</div>` +
-        `<p>${esc(r.use)}</p>` +
+        `<div class="reading-title">${externalLink(r.url, r.title || r.chapter)}</div>` +
+        `<p>${esc(r.chapter)} · ${esc(r.use)}</p>` +
         `<div class="reading-meta">${esc(timeMeta)}　·　费用依据：${esc(r.fee || '待核实')}</div>` +
         (r.alternative ? `<p><small>备选练习：</small>${esc(r.alternative)}</p>` : '') +
         '</div>'

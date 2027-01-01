@@ -140,7 +140,10 @@ def table(g):
                 kind = "材料自述"
             item.update(
                 类型=kind,
-                归属上限="自述待核"
+                依据=n.get("provenance") or n.get("state"),
+                归属上限="可作方向和学习起点依据，不证明独立贡献"
+                if n.get("state")=="assumed" and kind!="材料自述"
+                else "自述待核"
                 if kind == "材料自述"
                 else "限该账号的该文件改动"
                 if kind == "提交记录"
@@ -174,7 +177,7 @@ def brief(c):
     return result
 
 
-RULES = "个人材料和测试只支持对应的项目、课程、测试定义或材料自述，不证明本人独立完成、熟练掌握或可以免修。缺少证据不代表不会。只用同对象原文，岗位要求不能当作个人能力。"
+RULES = "用户认可的项目核心参与、已修课程及有引文的合理推断可作为领域基础、方向匹配及学习起点。个人材料和测试只支持对应的项目、课程、测试定义或材料自述，不证明本人独立完成、熟练掌握或可以免修。缺少证据不代表不会。只用同对象原文，岗位要求不能当作个人能力。"
 
 
 def share(data, history):
@@ -185,7 +188,10 @@ def share(data, history):
     if overview:data["可按需深读的资料主题（仅线索，不代表掌握）"]=overview[:40]
     info = history.get("协作状态", {}).get("capabilities")
     if info and history.get("调度指令",{}).get("cooperative"):
-        data["归属与用途"]="参考资料仅作背景。本人分工按用户说明，项目实现和实际运行结果分别引用各自材料。"
+        data["归属与用途"] = RULES+" 参考资料仅作背景。只为判断能否跳过练习时先测，不必追加贡献审计。"
+        from .context_budget import take
+        data["跨顾问能力索引"] = take((dict(能力=k,记录={role:ids[:2] for role,ids in row.items()})
+                                     for k,row in info.items() if isinstance(row,dict)),720)
         return data
     if info:
         data["共享能力证据表"] = info

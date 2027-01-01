@@ -16,9 +16,18 @@ def metrics(calls,seconds):
                 input=sum(c.get('usage',{}).get('prompt_tokens',0) for c in calls),
                 output=sum(c.get('usage',{}).get('completion_tokens',0) for c in calls),
                 max_input=max((c.get('usage',{}).get('prompt_tokens',0) for c in calls),default=0),
-                searches=sum(bool(c.get('tool')) for c in calls),
+                searches=sum(bool(c.get('tool')) and not c.get('cached') for c in calls),
+                cache_hits=sum(bool(c.get('cached')) for c in calls),
                 truncated=sum(c.get('finish_reason')=='length' for c in calls),
                 retries=sum(c.get('attempt',1)>1 for c in calls))
+
+
+def limit_outcome(gaps, budget_reached):
+    """A stop prevents new work. It cannot undo an already verified delivery."""
+    if gaps:
+        reason = "达到累计用量停止线，保留未完成任务" if budget_reached else "达到执行上限，未自动认定任务完成"
+        return "turn_limit", reason
+    return "completed", "必要工作与转交目标均已完成"+("，已达到累计用量停止线" if budget_reached else "")
 
 
 def discussion_view(records):
@@ -119,6 +128,15 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                     coordinator.decisions[-1]["deferred"]=True
                     active=coordinator.choose(model)
         if cooperative and not active:break
+        if token_limit and coordinator:
+            # A frontier review and selection can consume the remaining budget
+            # after the previous actor finished. Preserve the choice for resume.
+            used=metrics(getattr(model,"calls",[]),0)
+            if used["input"]+used["output"]>=token_limit:
+                active["status"]="pending"
+                result["status"]="turn_limit"
+                coordinator.stop_reason="调度后达到累计用量停止线，保留未执行任务"
+                break
         number=offset+len(result['turns'])+1
         task=active['question'] if active else goal
         current=active['role'] if active else role
@@ -176,7 +194,8 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                 from .problem_loop import audit_draft
                 reply=audit_draft(model,history,active)
             elif cooperative and not active.get("event") and not active.get("issue") and (
-                ((active.get("feedback_return") or active.get("closure_reconcile")) and current in ("职业匹配","行业分析"))
+                active.get("reuse_evidence")
+                or ((active.get("feedback_return") or active.get("closure_reconcile")) and current in ("个人分析","职业匹配","行业分析"))
                 or (active["intent"]=="revise_candidates" and current=="职业匹配"
                     and any(a["role"]=="职业匹配" and a["intent"] in ("compare_roles","check_requirements","check_role","revise_candidates")
                             for a in coordinator.artifacts))
@@ -281,21 +300,23 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         following=None
         if channel:
             if len(result["turns"])<max_turns and hasattr(channel,"wait_for_answers"):
-                channel.wait_for_answers()
+                independent = cooperative and any(
+                    t["role"]!=current and not t.get("joint") and not t.get("finalize_approved")
+                    and not t.get("feedback_return") for t in coordinator.eligible())
+                if independent and hasattr(channel,"question_started"):
+                    channel.wait_for_answers(overlap=True)
+                else:
+                    channel.wait_for_answers()
             live.enqueue(coordinator,channel,channel.take())
         cost=metrics(getattr(model,"calls",[]),0)
-        if token_limit and cost["input"]+cost["output"]>=token_limit:
-            result["status"]="turn_limit"
-            coordinator.stop_reason="达到累计用量停止线，保留未完成任务"
-        elif len(result["turns"])==max_turns:
+        budget_reached=bool(token_limit and cost["input"]+cost["output"]>=token_limit)
+        if budget_reached or len(result["turns"])==max_turns:
             if channel:
                 with channel.lock:
                     channel.sealed=True
                     live.enqueue(coordinator,channel,channel.take())
-            if not coordinator.completion_gaps(handoffs):
-                result['status']='completed';coordinator.stop_reason='必要工作与转交目标均已完成'
-            else:
-                result['status']='turn_limit';coordinator.stop_reason='达到执行上限，未自动认定任务完成'
+            result["status"],coordinator.stop_reason=limit_outcome(
+                coordinator.completion_gaps(handoffs),budget_reached)
         else:
             following=coordinator.choose(model)
             if following is None:
@@ -308,7 +329,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                     if following is None:
                         if finish and not coordinator.completion_gaps(handoffs):result['status']='completed'
                         else:result['status']='insufficient_work' if handoffs<min_handoffs else 'needs_revision'
-        if channel and not following and result["status"]!="turn_limit" and len(result["turns"])<max_turns:
+        if channel and not following and not budget_reached and len(result["turns"])<max_turns:
             late=channel.take(seal=True)
             if late:
                 live.enqueue(coordinator,channel,late)

@@ -143,6 +143,9 @@ def career(model,task,pages,trace,goals,online,prior,delta):
     lead=f"核对 {len(jobs)} 个不同岗位，{elig} 个可优先投。"
     if jobs:
         first=jobs[0]
+        if first.get("direction") and len(counts)>1:
+            lead+="按本次样本的投递资格和待补条件，建议先了解"+first["direction"]+"。"
+            if not elig:lead+="暂没有确认可投的岗位，这一顺序只用于准备。"
         if online and not trace.get("origin_verified"):lead+="本批均未在原站静态正文中同时核实职责和要求。"
         lead+=("先看" if first["status"]!="仅参考" else "当前均有资格或时间冲突，参考样本为")+first["company"]+"的"+first["name"]+"。"
         if first["checks"]:lead+="投递前"+first["checks"][0]+"。"
@@ -251,4 +254,10 @@ def standalone(model,role,task,history):
         attach(reply.artifact,community)
         if community:
             reply.artifact["independent"]["community"]=community
+        from .zhihu import outlook
+        review=outlook(model,text,reply.artifact)
+        if review:
+            doc=reply.artifact["independent"]
+            doc.update(outlook=review,lead=reply.artifact["brief"],change=review["signal"])
+            reply.answer=doc["lead"]+"\n改变建议的信号　"+review["signal"]+"\n"+doc["next"]
     return reply

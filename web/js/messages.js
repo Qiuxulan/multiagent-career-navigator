@@ -478,6 +478,31 @@ function renderAdvisorNode(turn, key, { onOpenTurnMessage }) {
     body.innerHTML = markdown(turn.answer || '');
   }
   card.append(body);
+  // Only link references actually used by live statements, never unused search results.
+  const cited = new Set((turn.artifact?.findings || [])
+    .filter(f => f.state === 'supported' && !f.quarantined && !f.replaced_by && f.quote)
+    .flatMap(f => f.evidence_refs || []));
+  const ordered = turn.artifact?.outlook;
+  const preferred = [...(ordered?.opinions || []), ...(ordered?.refs || []), ...cited];
+  const seen = new Set();
+  for (const ref of preferred) {
+    if (!cited.has(ref) || seen.size >= 3) continue;
+    const src = turn.artifact?.sources?.find(s => s.id === ref);
+    const href = safeUrl(src?.url);
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    const a = document.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = (src.evidence_type === 'community_opinion' ? '知乎观点 · ' : '') +
+      (src.title || '查看依据').slice(0, 55) + ' ↗';
+    const line = document.createElement('div');
+    const label = document.createElement('small');
+    label.append(a);
+    line.append(label);
+    body.append(line);
+  }
   if(turn.turn && (turn.artifact?.council || turn.artifact?.forum || m?.findings?.length || turn.artifact?.findings?.length)){
     const peek=document.createElement('button');
     peek.type='button';peek.className='peek-source';

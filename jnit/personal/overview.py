@@ -64,7 +64,7 @@ def excerpts(index,limits,names,trace):
     for f in files:
         if len(selected)>=count or budget<160:break
         key=unit(f)
-        if key in seen:continue
+        if key in seen or f.get("reference_only"):continue
         resource,idx=lookup[f["material_id"]]
         if not f.get("revision"):continue
         candidates=[]

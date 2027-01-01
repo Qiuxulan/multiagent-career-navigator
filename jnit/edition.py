@@ -128,8 +128,14 @@ def sources(rep,arts,nodes):
         news={v['id']:v for v in s['sources']}
         for v in s['findings']:
             key=v['id'];n=nodes.get(key,{})
-            if n.get("held") or n.get("superseded_by") or n.get('state')!='supported' or v['grade'] not in ('原文支持','自述') or n.get('disposition') in ('撤回','否决','不采用'):continue
-            if v.get('basis')=='参考材料':continue
+            if n.get("held") or n.get("superseded_by") or n.get("disposition") in ("撤回","否决","不采用"):
+                continue
+            if v.get("basis") in ("参考资料","参考材料","分工待核实"):
+                continue
+            conditional = (k == P and n.get("state") == "assumed"
+                           and v["grade"] in ("约定","合理推断","自述") and v.get("refs"))
+            if not conditional and (n.get("state") != "supported" or v["grade"] not in ("原文支持","自述")):
+                continue
             page=next((news[r] for r in v['refs'] if r in news),{})
             href=url(page.get('url','')) if k!=P else ''
             if k!=P and (not href or not v.get('quote')):continue
@@ -147,8 +153,10 @@ def sources(rep,arts,nodes):
             elif self_report:
                 claim=re.split(r'。|；',claim.replace('本人说明','').strip())[0][:180]
                 if not re.search('负责|分工|参与|贡献|完成|写的|做的|实现|写过',claim):continue
+            if conditional and not self_report:
+                claim = ("按资料约定，" if v["grade"] == "约定" else "合理推断，") + claim
             title=('本人说明' if self_report else '本机项目材料') if k==P else plain(page.get('title'))
-            rows.append(dict(id=key,role=k,turn=n.get('turn'),text=claim,title=title,link=href,date=str(page.get('date') or '')[:10],
+            rows.append(dict(id=key,role=k,grade=v['grade'],refs=v['refs'],turn=n.get('turn'),text=claim,title=title,link=href,date=str(page.get('date') or '')[:10],
                       quote=plain(v.get('quote')) if href else '',kind='self' if self_report else 'project' if k==P else 'sample',branch=key in branches,topic=plain(v.get('topic'))))
             if shared:rows[-1]["profileItem"]=shared
     return rows
@@ -216,6 +224,10 @@ def prepare_problem(result,old):
                      if f.get("state")!="superseded"],
         selfReport=next((r["id"] for r in reversed(rows) if r["kind"]=="self"),None))
     for section in rep.get("sections",[]):
+        if section["role"] == P:
+            section["coverage"] = next((a["coverage"] for a in reversed(arts) if a.get("coverage")), {})
+            section["material_overview"] = list(dict.fromkeys(
+                label for a in arts for label in a.get("material_overview", [])))
         section["publication"]=dict(date=date.today().isoformat(),checks=checks,choice=choice,
             rows=[r for r in rows if r["role"]==section["role"]],
             plan=plan if section["role"]==L else {},

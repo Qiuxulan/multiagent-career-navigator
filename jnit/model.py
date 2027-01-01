@@ -24,13 +24,14 @@ def mask_contacts(s):
 
 
 class Model:
+    learning_catalog = True
     reasoning_effort = "high"
 
     def _thinking(self, payload, event, workflow=None):
         """Reserve reasoning space separately from the existing JSON budget."""
         if not payload["model"].lower().startswith("deepseek"):
             return payload
-        high = self.reasoning_effort in ("medium", "high") and not event.get("structured_pass")
+        high = self.reasoning_effort in ("medium", "high") and not event.get("structured_pass") and not (event.get("direct_retry") or event.get("extraction"))
         request = dict(payload, thinking={"type": "enabled" if high else "disabled"})
         event.update(model=payload["model"], reasoning_effort=self.reasoning_effort if high else "disabled")
         if high:
@@ -128,6 +129,12 @@ class Model:
     def search_sites(self, query):
         """Return indexed pages only. Never delegate URL selection to chat tools."""
         check_stop()
+        from copy import deepcopy
+        key = " ".join(query.split())
+        cache = self.__dict__.setdefault("_site_results", {})
+        if key in cache:
+            self.calls.append(dict(tool="site_cache", query=query, cached=True, seconds=0))
+            return deepcopy(cache[key])
         event = {"tool": "site_search", "query": query}
         self.calls.append(event)
         start = time.monotonic()
@@ -145,6 +152,8 @@ class Model:
                 event["error"] = "invalid_response"
                 return []
             event["count"] = len(body["results"])
+            if body["results"] and len(cache) < 40:
+                cache[key] = deepcopy(body["results"])
             return body["results"]
         except (requests.RequestException, ValueError) as exc:
             event["error"] = type(exc).__name__
@@ -179,8 +188,9 @@ class Model:
             cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":6500,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
                    "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":1100, "dispatch.reconcile":1200, "dispatch.audit":1200, "discussion.summary":1800,
-                   "zhihu.plan":800,"zhihu.select":2000}[workflow]
+                   "zhihu.plan":800,"zhihu.select":2000,"market.outlook":1100}[workflow]
             payload.update(temperature=0, max_tokens=cap)
+        previous = {}
         for attempt in range(2):
             if stage or workflow or research:
                 payload["messages"][1]["content"]=mask_contacts(payload["messages"][1]["content"])
@@ -207,6 +217,24 @@ class Model:
                 event["structured_pass"]=True
             if workflow=="path.design" and isinstance(data,dict) and data.get("调度指令") and "本次预算" in data:
                 event["outline"]=True
+            if (attempt and previous.get("finish_reason") == "length" and (
+                    previous.get("reasoning_tokens") or workflow in ("zhihu.plan","zhihu.select")
+                    or (workflow == "path.design" and "调度指令" not in data))):
+                event["direct_retry"] = True
+            if (attempt and previous.get("retry")=="coverage" and stage == "profile"
+                    and getattr(self,"adaptive_reasoning",False)):
+                # A quote mismatch needs exact spans, not a second lengthy analysis.
+                payload["messages"][0]["content"] += "\n只保留能从当前来源逐字拷贝的短引文。无法定位时舍弃该判断。"
+                event["extraction"] = True
+            if (getattr(self,"adaptive_reasoning",False) and workflow == "path.design"
+                    and "调度指令" not in data and "文件前提" in data):
+                # Standalone scheduling uses a fixed schema and local minute accounting.
+                event["extraction"] = True
+            if getattr(self, "adaptive_reasoning", False) and workflow in (
+                    "zhihu.plan", "zhihu.select", "market.plan", "market.jobs",
+                    "path.queries", "dispatch.choose", "solo.rewrite"):
+                event["extraction"] = True
+            previous = event
             request_body = self._thinking(payload, event, event.get("stage"))
             self.calls.append(event)
             start = time.monotonic()
@@ -260,14 +288,14 @@ class Model:
                         keys = {'plan': ('queries', 'groups'), 'profile': ('claims',), 'review': ('verdicts',)}
                         valid = (valid and choice.get("finish_reason") == "stop"
                                  and any(isinstance(value.get(k), list) for k in keys[stage]))
-                    if valid and event.get("structured_pass"):
+                    if valid and (event.get("structured_pass") or workflow in ("zhihu.plan", "zhihu.select")):
                         valid=structured_result(value,data,event["stage"])
                         if not valid:event["retry"]="coverage"
                     if valid:
                         return value
                 except (ValueError, TypeError, KeyError, IndexError, AttributeError):
                     pass
-                if event.get("structured_pass"):
+                if event.get("structured_pass") and event.get("finish_reason") != "length":
                     event.setdefault("retry","format")
                     continue
                 event["invalid_json"] = True
@@ -276,8 +304,8 @@ class Model:
                     instruction = ("压缩回答到600字以内，最多4项判断、1条派单，保留依据、必需字段和未解决事项。"
                                    if workflow.startswith("learning.") else "按指定结构精简返回，选择理由不超过60字。")
                     if workflow.startswith(("path.", "team.")):
-                        instruction = "保留原格式和全部必需字段，每项仅写一句。每条路线最多3项任务，减少重复，禁止附上原文全文。"
-                    payload = dict(payload, max_tokens=min(4800, cap + 1000),
+                        instruction = "保留原格式和全部必需字段，每项仅写一句。保留指定任务数量，减少重复，禁止附上原文全文。"
+                    payload = dict(payload, max_tokens=max(cap, min(4800, cap + 1000)),
                                    messages=[{"role": "system", "content": system + "\n上次输出中断。只返回完整 JSON。" + instruction},
                                              {"role": "user", "content": json.dumps(smaller, ensure_ascii=False, separators=(',', ':'))}])
                 elif stage and attempt == 0:
@@ -325,6 +353,23 @@ class Model:
 
 def structured_result(value, data, stage):
     """Check minimum coverage before the normal product/grounding validators."""
+    if stage == "zhihu.plan":
+        from .site_search import _terms
+        rows = value.get("queries")
+        return (isinstance(rows, list) and len(rows) == 3
+                and all(isinstance(r, dict) and isinstance(r.get("angle"), str)
+                        and _terms(r.get("terms")) for r in rows)
+                and {r["angle"] for r in rows} == {"neutral", "opportunity", "risk"})
+    if stage == "zhihu.select":
+        from .zhihu import quoted
+        pages = {p["id"]:p for p in data["摘要"]}
+        rows = value.get("items")
+        if not isinstance(rows,list) or len(rows)>6:return False
+        # A bad item does not invalidate another independently anchored quotation.
+        # select() repeats these checks and drops invalid and duplicate records.
+        return not rows or any(isinstance(r,dict) and isinstance(r.get("id"),str)
+                and r["id"] in pages and r.get("stance") in ("机会","风险","条件","中立")
+                and 0 < len(quoted(r,pages[r["id"]]) or "") <= 220 for r in rows)
     if stage == "personal.plan":
         return isinstance(value.get("groups"),list) or isinstance(value.get("queries"),list)
     if stage == "personal.profile":

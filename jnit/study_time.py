@@ -66,6 +66,9 @@ def budget(goal, previous=None):
     text = unicodedata.normalize("NFKC", goal)
     text = re.sub(r"第\s*(?:\d+|[一二三四五六七八九十两]+)\s*(?:个)?(?:星期|周)", "该周", text)
     text = INTERVAL.sub(lambda m: min(m.groups(), key=number), text)
+    # “最近” can describe the past. Treat it as availability only with future intent.
+    text = re.sub(rf"最近(?={NUM}\s*(?:周|星期|个月)[，,\s]*每周.{{0,5}}(?:可以|可用|能用|能投入|打算|准备|计划))",
+                  "接下来",text)
     # Keep a stated rate distinct from a total or the duration of an internship.
     text = re.sub(r"(?:每周|每星期|一周)(?:学习|学|有|安排)?\s*([1-7一二两三四五六七])\s*天\s*,?\s*(?:每天|每日|一天)",
                   r"每周\1天每天", text)

@@ -12,6 +12,10 @@ from .privacy import public_candidate
 
 
 def baseline(index, queries, limits, names, overview=False, supplemental=False):
+    authorship = re.search(r"作者位次|第几作者|署名|作者顺序|第一作者|共同一作|author(?:ship)?\b", queries[0], re.I)
+    if authorship and not overview:
+        focused = [re.sub(r"用户|项目|掌握|能力|请核实|本人|是否|工作经历", " ", q).strip() for q in queries]
+        queries = [q for q in focused if q] or queries
     rankings = [
         index.search(
             q,
@@ -26,7 +30,7 @@ def baseline(index, queries, limits, names, overview=False, supplemental=False):
         (overview and not supplemental)
         or re.search(r"论文|作者|署名|paper|author", queries[0], re.IGNORECASE)
     ):
-        rankings.insert(1, index.author_candidates())
+        rankings.insert(0 if authorship else 1, index.author_candidates())
     hits = (row for group in zip_longest(*rankings) for row in group if row)
     if overview and index.reference_count:
         hits = sorted(hits, key=lambda s: bool(s.get("reference_only")))

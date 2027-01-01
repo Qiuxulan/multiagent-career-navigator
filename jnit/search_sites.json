@@ -1,7 +1,7 @@
 {
   "groups": {
     "开发文档": ["www.sqlite.org","fastapi.tiangolo.com","docs.docker.com","docs.python.org","docs.langchain.com","pytorch.org","tensorflow.org","huggingface.co","scikit-learn.org","docs.pytest.org"],
-    "课程与教程": ["learn.microsoft.com","ocw.mit.edu","deeplearning.ai","icourse163.org","coursera.org","edx.org","d2l.ai","xuetangx.com"],
+    "课程与教程": ["csdiy.wiki","learn.microsoft.com","ocw.mit.edu","deeplearning.ai","icourse163.org","coursera.org","edx.org","d2l.ai","xuetangx.com"],
     "实践示例": ["github.com","developers.google.com","kaggle.com","docs.langchain.com","tensorflow.org","pytorch.org"],
     "科技招聘": ["talent.alibaba.com", "careers.tencent.com", "zhaopin.meituan.com", "jobs.bytedance.com", "jobs.bilibili.com"],
     "国企招聘": ["job.chinatelecom.com.cn", "zhaopin.chnenergy.com.cn", "iguopin.com"],

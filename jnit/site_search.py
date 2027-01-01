@@ -540,12 +540,18 @@ artifact 为 {"status":"done 或 partial 或 blocked","findings":[{"product":"�
         payload["检索验收条件"] = scope
         system += "逐页核对必需字段。发布日期或投递按钮不能证明仍在招聘。只对同一页面的明确原文下结论。"
     if community:
-        payload["知乎作者经验"]=[{k:p[k] for k in ("id","title","text","author","date")} for p in community]
+        payload["知乎作者经验"]=[dict(id=p["id"],author=p["author"],stance=p["stance"],quote=p["quote"])
+                              for p in community if p.get("quote")]
         system+="知乎内容是作者经验摘要，只能用于发现风险或后续问题，不能替代JD、招聘统计或企业披露；正式判断仍引用本轮网页。"
         trace["community_sources"]=len(community)
     value = report_parts(model, system, payload, trace)
     result=validate_report(value, products, pages, trace, history, dispatch, role=role, task=task)
     attach(result["artifact"],community)
+    if role == "行业分析" and any(p.get("quote") for p in community):
+        from .zhihu import outlook
+        review=outlook(model,task,result["artifact"])
+        if review:
+            result["answer"]=result["artifact"]["brief"]+"\n"+result["answer"]
     return result
 
 

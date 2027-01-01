@@ -63,6 +63,18 @@ def link(value):
     return ""
 
 
+def public_text(text):
+    """Hide internal citations without leaving punctuation or broken conjunctions."""
+    ref = r"A\d+F(?:\d+Q?|cost)"
+    refs = ref + r"(?:(?:[，,、 ]+|和|及|与)" + ref + r")*"
+    text=re.sub(r"[（(]"+refs+r"[)）]", "", text)
+    text=re.sub(r"([（(])"+refs+r"(?=为|是|仅|属)",r"\1这些材料",text)
+    text=re.sub(r"(采纳|参考|结合|依据|根据|对照|核对|来自|同意|基于|使用|回应)\s*"+refs,
+                r"\1前面的核查结果",text)
+    text=re.sub(refs,"",text)
+    return re.sub(r"[、，]+([，。；])",r"\1",text)
+
+
 def evidence_grade(f, claim, quote):
     origin = (claim or {}).get("provenance") or f.get("provenance")
     state = (claim or {}).get("status") or f.get("state")
@@ -72,6 +84,8 @@ def evidence_grade(f, claim, quote):
         return "自述", origin or "个人陈述，尚待作品核查"
     if state=="supported" and quote and origin!="参考资料":
         return "原文支持", origin or "已定位引文，适用范围见原页"
+    if state=="inferred" and f.get("state")=="assumed" and quote:
+        return "合理推断", origin or "仅用于方向与起点判断"
     if state=="assumed" and claim:
         return "约定", origin or "采用用户对材料的说明"
     if state=="assumed" and str(f.get("product")).startswith("L"):
@@ -255,14 +269,14 @@ def publish(turn, ledger=None):
     if art.get("cooperative"):
         text=clean(art.get("speaker_text"))
         import re
-        text=re.sub(r"[（(]?(?:A\d+F(?:\d+Q?|cost))(?:(?:[，,、 ]+)A\d+F(?:\d+Q?|cost))*[)）]?","",text)
+        text=public_text(text)
         if art.get("publication") and not art.get("council"):
             picked=next((f for f in art["findings"] if f.get("dimension")=="choice" and f["id"] not in art["publication"]["omitted"]),None)
             if picked and (re.search(r"\d+\s*(?:小时|周|h\b)",text,re.I) or art.get("changes") and any("排期切换" in s for s in art["changes"])) and not art.get("reused_from"):
                 text=clean(picked["statement"])
         if not text or art.get("publication",{}).get("omitted") or (not art.get("issue") and not art.get("speaker_text") and any(f.get("quarantined") for f in art.get("findings",[]))):
             text=next((clean(f.get("claim")) for f in turn["message"].get("findings",[]) if f.get("grade")!="待核实"),"")
-        if art.get("learning",{}).get("routes"):
+        if not text and art.get("learning",{}).get("routes"):
             from .council import plan_line
             text=plan_line(art["learning"],art.get("intent") in ("draft_path","feedback_redesign"))
         if text:

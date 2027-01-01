@@ -152,6 +152,7 @@ class Room(Inbox):
         self.sealed = False
         self.receipts = []
         self.pending = []
+        self.question_started = {}
         self.question_grace_seconds = 0
         self.question_deadline = None
         self.graced_questions = set()
@@ -382,7 +383,7 @@ class Room(Inbox):
             self.signal.notify_all()
             return True
 
-    def wait_for_answers(self):
+    def wait_for_answers(self, *, overlap=False):
         """Give newly displayed questions one grace window without consuming replies."""
         from time import monotonic
         with self.signal:
@@ -390,11 +391,16 @@ class Room(Inbox):
                    if q["status"]=="open"} - self.graced_questions
             if not fresh or self.question_grace_seconds<=0 or self.solo:
                 return
+            now=monotonic()
+            for key in fresh:self.question_started.setdefault(key,now)
+            # Let unrelated work run while questions remain open and visible.
+            if overlap and self.pace=="auto" and not self.pending:
+                return
             self.graced_questions.update(fresh)
             if self.pending or self.sealed:
                 return
             started=monotonic()
-            self.question_deadline=started+self.question_grace_seconds
+            self.question_deadline=max(self.question_started[k] for k in fresh)+self.question_grace_seconds
             try:
                 while not self.pending and not self.sealed:
                     check_stop()

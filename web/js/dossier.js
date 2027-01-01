@@ -30,7 +30,10 @@ function practice(p,resources){
 export function attachment(section){
   const x=section.publication;
   let body='';
-  if(x.plan)body=practice(x.plan,x.resources);
+  const stats=section.coverage;
+  if(stats?.units)body+=para(E("发现 "+stats.discovered+" 份文件，已解析 "+stats.parsed+" 份，摘录覆盖 "+stats.covered+"/"+stats.units+" 个资料单元。未摘录不代表没有相关经历。"));
+  if(section.material_overview?.length)body+='<details><summary>查看资料主题</summary>'+para(E(section.material_overview.join('、')))+'</details>';
+  if(x.plan?.weeks || Object.keys(x.plan||{}).length)body+=practice(x.plan,x.resources);
   else{
     const groups=new Map();
     for(const r of x.rows){

@@ -121,6 +121,37 @@ class Collaboration(Agenda):
             return None,None
         if not self.has_personal_materials:
             return "reject","当前讨论未提供可深读的本地原始材料，未展示技能或细节按缺口处理，不向个人分析追问"
+        if proposal.get("trigger") not in ("condition_changed","evidence_conflict"):
+            question = str(proposal.get("question",""))
+            impact = str(proposal.get("reason",""))
+            attribution = re.search(r"分工|独立完成|本人贡献|个人贡献|训练日志|运行日志",question)
+            decision = re.search(r"署名|作者|简历|硬性|必须|明确要求|矛盾|冲突|门槛|复现失败|若|否则|改为|改选|切换",self.goal+" "+impact)
+            if (attribution and not decision and re.search("约定|假设|未核|没有明确|缺少分工", impact)
+                    and any(f.get("state")=="assumed" and f.get("provenance") in ("项目参与约定","课程掌握约定")
+                            and live(self.graph,f.get("id")) for a in self.artifacts
+                            if a["role"]==P and not a.get("branch") for f in a.get("findings",[]))):
+                return "reject","已有可用于判断方向的经历。请说明何种分工结论会改变具体决策，必要时再查。"
+            from difflib import SequenceMatcher
+            def canonical(q):
+                return re.sub(r"[\W_]|请|帮我|再查|确认|核查|核实|检查|是否", "", str(q).casefold())
+            query = canonical(proposal.get("question",""))
+            for t in self.tasks.values():
+                if t["intent"] != action or t.get("feedback_return") or t.get("event"):
+                    continue
+                if t["status"] not in ("done","pending","partial") or not query:
+                    continue
+                old = canonical(t["question"])
+                if (re.findall(r"[a-z0-9]+",query) != re.findall(r"[a-z0-9]+",old)
+                        or (query != old and (len(query)<25 or SequenceMatcher(None, query, old).ratio() < .97))):
+                    continue
+                if t["status"] == "pending":
+                    return "merge", t
+                refs = proposal.get("basis_refs") or []
+                if not isinstance(refs,list):continue
+                if any(isinstance(r,str) and r not in t["basis_refs"] and live(self.graph,r)
+                       for r in refs):
+                    continue
+                return "reject", "同一事实已有核查记录，未提供新的有效判断或条件变化"
         return None,None
 
     def add(self,proposal,origin):
@@ -269,9 +300,6 @@ class Collaboration(Agenda):
         elif not a.get("branch") and a["intent"] not in INFORMATION and current(self)[1]:
             self.dirty.add(a["id"])
         # Only surface an actual cross-role dispatch. Do not generate fake exchanges.
-        sender=next((p["role"] for p in self.artifacts if p["id"]==task.get("origin")),None)
-        if not a.get("forum") and sender and sender!=a["role"] and not a.get("council") and not task.get("issue"):
-            a["speaker_text"]="接着"+sender+"刚才的问题，"+a["speaker_text"]
         request=next((p["proposal"] for p in self.proposals if p.get("origin")==a["id"] and p["status"]=="入队"
                       and SCENARIOS.get(p["proposal"].get("intent"),[a["role"]])[0]!=a["role"]),None)
         if request and not task.get("event") and not task.get("issue"):
@@ -369,6 +397,17 @@ class Collaboration(Agenda):
 
     def choose(self,model):
         options=self.ready()
+        if self.mode == "dynamic" and options and not any(
+                t.get("event") or t.get("issue") or t.get("finalize_approved")
+                or t.get("addressed") or t["status"]=="retry_wait" for t in options):
+            # Work can be continuously replenished by peer replies. Check uncovered
+            # questions without preselecting a role or authorising early completion.
+            count = len(self.artifacts)
+            if count >= getattr(self, "_next_review", 2):
+                from .problem_loop import review_goal
+                review_goal(self, model, interim=True)
+                self._next_review = count + (4 if getattr(self,"goal_questions",[]) else 3)
+                options = self.ready()
         if not options:
             self.review_goal(model)
             options=self.ready()
@@ -380,6 +419,8 @@ class Collaboration(Agenda):
             if t.get("event"):return 3
             if t["origin"].startswith("A"):return 4
             return 5
+        for candidate in options:
+            candidate.setdefault("ready_at", len(self.artifacts))
         available=[t["id"] for t in options]
         if self.mode=="fixed":
             for _ in ORDER:
@@ -394,12 +435,19 @@ class Collaboration(Agenda):
             method="user_feedback" if pool[0].get("event") else "delivery"
         t=pool[0]
         reason=t["reason"]
+        waiting = max((len(self.artifacts)-v["ready_at"] for v in options), default=0)
+        aged = self.mode=="dynamic" and score(t)>=4 and waiting>=3
+        if aged:
+            pool=[v for v in options if len(self.artifacts)-v["ready_at"]==waiting]
+            t=pool[0]
+            method="waiting"
+            reason=f"这一问题已等待 {waiting} 次交付。" + t["reason"]
         selector=getattr(model,"select_ready_task",None)
-        if self.mode=="dynamic" and selector and score(t)>=4 and len(options)>1:
+        if not aged and self.mode=="dynamic" and selector and score(t)>=4 and len(options)>1:
             # Preserve user, retry and issue precedence. Let the model rank ready work.
             pool=[t]+[v for v in options if v is not t and score(v)>=4]
             t,reason,method=selector(model,self,pool)
-        elif self.mode=="dynamic" and len(pool)>1 and score(t)==4 and len(set(x["role"] for x in pool))>1:
+        elif not aged and self.mode=="dynamic" and len(pool)>1 and score(t)==4 and len(set(x["role"] for x in pool))>1:
             short=dict(goal=self.goal[:300],candidates=[task_summary(v) for v in pool[:4]])
             try:
                 v=workflow_ask(model,"dispatch.choose",'在合法请求中选一个最能改变交付的动作。只输出 JSON {"index":0,"reason":"简短业务依据"}。',short,short)

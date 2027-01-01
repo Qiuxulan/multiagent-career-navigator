@@ -24,6 +24,7 @@ SKIP=FINAL|{"feedback_confirm","feedback_boundary","feedback_respond"}
 
 
 def industry_basis(a,f):
+    if f.get("evidence_type")=="community_opinion":return False
     # Prefer actual implementations. Job ads are signals of tasks only.
     sources=[s for s in a.get("sources",[]) if s.get("id") in f.get("evidence_refs",())]
     return any(not re.search(r"jobs?[./]|career[s]?[./]|recruit|zhaopin|liepin|实习生|岗位职责|任职要求|招聘",str(s.get("url",""))+str(s.get("title","")),re.I) for s in sources)
@@ -55,6 +56,9 @@ def active_rows(history):
             elif k==P:
                 text=(f.get("provenance") or "项目材料")+" · "+f["statement"][:146]
             else:text=f["statement"][:155]
+            if k==I and f.get("evidence_type")=="community_opinion":
+                out[k].append([f["id"],"个人观点摘要，不代表行业总体。"+text])
+                continue
             if k==I and not industry_basis(a,f):
                 hiring.append([f["id"],"招聘侧线索，限于工作场景 · "+text])
                 continue
@@ -193,11 +197,27 @@ def synthesize(model,history):
             if f["id"] in good and not f.get("boundary"):
                 facts[f["id"]]=dict(role=a["role"],text=f["statement"],state=f.get("state"))
                 owners[f["id"]]=a["role"]
-    data=dict(goal=history["用户目标"],conditions=history.get("补充条件",[]),facts=facts)
+    from .learning import joint_cost
+    combined=next((joint_cost(a["learning"]) for a in reversed(state["artifacts"])
+                   if a.get("learning",{}).get("routes") and not a.get("branch")
+                   and any(f.get("id") in facts and f.get("product")=="L03" for f in a["findings"])),{})
+    reviews=[]
+    for a in state["artifacts"]:
+        review=a.get("outlook")
+        if not review or a.get("branch"):continue
+        ids = {ref:f["id"] for f in a.get("findings",[]) if f["id"] in facts
+               for ref in f.get("evidence_refs",[])}
+        refs = review["refs"]+review["opinions"]
+        if refs and all(r in ids for r in refs):
+            reviews.append(dict(建议=review["advice"],限制=review["reason"],
+                                改判信号=review["signal"],依据=[ids[r] for r in refs]))
+    data=dict(goal=history["用户目标"],conditions=history.get("补充条件",[]),facts=facts,
+              行业判断及反证=reviews[-2:],路线合并预算=combined)
     prompt="""根据已有有效判断回答用户的原问题。只整合输入中的证据，不新增外部事实。
 不要求每个角色发言，不要求必须有学习方案。用户只问局部问题时交付该问题的结论。
-有学习方案时沿用已有预算和阶段，不编造工时；没有方案时不能声称已经排好学习计划。
-保留未解决的分歧和条件，不把项目成果升级为个人独立能力。
+各条路线分别能放进预算不代表可以并行，合并工时以程序复算为准。采用最后有效版本，已作废或被新排期取代的工时不能叠加。有学习方案时沿用已有预算和阶段，不编造工时；没有方案时不能声称已经排好学习计划。
+保留未解决的分歧和条件，不把项目成果升级为个人独立能力。引用行业判断时区分正式证据与作者观点，保留反例和改判条件。
+让用户先看到推荐及原因，再给下一步行动。只在 evidence_refs 写内部编号。
 返回 JSON {"findings":[{"statement":"一项回答或有边界的建议，最多100字","evidence_refs":["输入中支持该项的真实判断编号"],"dimension":"conclusion/action/condition"}],"limitations":["影响使用的具体边界"]}。
 最多六项，每项只包含所引依据支持的内容。只引用输入已有编号，不把条件、偏好当作事实证明。"""
     value=workflow_ask(model,"discussion.summary",prompt,data,data)
@@ -341,7 +361,13 @@ def visible_voice(c,a):
     if a.get("learning",{}).get("routes"):
         if a.get("intent") in ("compare_paths","check_prerequisites") and a["learning"].get("summary"):
             return clean(a["learning"]["summary"])
-        return plan_line(a["learning"],a.get("intent") in ("draft_path","feedback_redesign"))
+        plan=a["learning"]
+        line=plan_line(plan,a.get("intent") in ("draft_path","feedback_redesign"))
+        tasks=plan.get("shared",[])+plan["routes"][plan["pick"]].get("tasks",[])
+        if tasks:
+            first=tasks[0]
+            line+=" 建议先做"+first["name"]+"，交付"+first["output"].rstrip("。")+"。"
+        return line
     if a["intent"].startswith("feedback_") and a["intent"] in ("feedback_boundary","feedback_confirm","feedback_respond"):
         return re.sub(r"(?:[，,（(【\[]\s*)?A\d+F\d+(?:[）)】\]])?","",re.split(r"\n\s*###",a.get("brief",""))[0]).strip()
     if role==P and a.get("intent")=="feedback_verify_skill":
@@ -361,7 +387,15 @@ def visible_voice(c,a):
             use.sort(key=lambda f:("样例数据" in f["statement"] or "示例资料" in f["statement"],"定义" not in f["statement"]))
         short=[re.sub(r"用户编写的|你编写的", "项目中的", f["statement"].rstrip("。")) for f in use[:2]]
         if any("定义" in s for s in short):return "我补查了代码，"+"。".join(short)+"。面试时可以演示一条样例，保留输入、结果和测试日志。"
-        return "。".join(short)+"。"
+        line="。".join(short)+"。"
+        if any(f.get("state")=="assumed" for f in use[:2]):
+            line+=" 这些经历可以用来判断你的学习起点。写进简历时，建议再说明自己具体负责的部分。"
+        return line
+    if role == I and a.get("outlook"):
+        review=a["outlook"]
+        cited={r for f in valid for r in f.get("evidence_refs",[])}
+        if set(review["refs"]+review["opinions"]) <= cited:
+            return review["advice"]+" "+review["reason"]+" 我会关注"+review["signal"]
     if role in (I,J):
         rows=[f for f in valid if f["state"]=="supported" and f.get("quote")]
         if not rows:return "这批资料还缺直接原文，我先把它们放在备查区。"
@@ -374,5 +408,12 @@ def visible_voice(c,a):
         lines=[first["statement"]]+([other["statement"]] if other else [])
         if role==I:return "从业务落地看，"+"。".join(x.rstrip("。") for x in lines)+"。建议挑其中一个决策环节，展示正常输入和异常情况的区别。"
         limit=next((x for x in a.get("unresolved",[]) if isinstance(x,str) and re.search("未达到|不足|缺口|未包含|未凑齐|未覆盖",x)), "")
-        return "我对照了招聘原文。"+"。".join(x.rstrip("。") for x in lines)+"。"+limit[:120]
+        evidence = "。".join(x.rstrip("。") for x in lines)+"。"
+        active_person=[f for source in c.artifacts if source.get("role")==P and not source.get("branch")
+                       for f in source.get("findings",[]) if live(c.graph,f.get("id")) and not f.get("boundary")]
+        for f in active_person:
+            common = set(topics(f["statement"])) & set(topics(first["statement"]))
+            if common:
+                return evidence+" 你的材料也涉及"+"、".join(sorted(common)[:2])+"，面试时可以用相关经历说明你怎么处理这些任务。"+limit[:80]
+        return evidence+limit[:120]
     return clean(a.get("message") or a.get("brief"))

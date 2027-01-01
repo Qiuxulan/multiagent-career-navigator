@@ -26,38 +26,71 @@ def _queue_synthesis(c,reason):
     return task
 
 
-def review_goal(c,model):
+def review_goal(c,model, *, interim=False):
     _,final=current(c)
     if not c.artifacts:return
-    if final and final.get("goal_checked") and not c.dirty:
+    if not interim and final and final.get("goal_checked") and not c.dirty:
         c.goal_review=dict(ready=True,reason="沿用已经逐项核查且未受新事实影响的结论",gaps=[])
         return
-    if c.graph.pending() or any(t["status"] in ("running","pending","retry_wait","failed","blocked") for t in c.tasks.values()):return
-    signature=(tuple((a["id"],a.get("status")) for a in c.artifacts),json.dumps(c.context,ensure_ascii=False,sort_keys=True,default=str))
+    pending = [dict(id=t["id"],intent=t["intent"], question=t["question"][:160])
+               for t in c.tasks.values() if t["status"] == "pending"]
+    if (pending and not interim) or c.graph.pending() or any(
+            t["status"] in ("running","retry_wait","failed","blocked") for t in c.tasks.values()):
+        return
+    signature=(interim,tuple((a["id"],a.get("status")) for a in c.artifacts),json.dumps(c.context,ensure_ascii=False,sort_keys=True,default=str))
     if signature==getattr(c,"review_signature",None):return
     c.review_signature=signature
     if not getattr(c,"goal_questions",None) and final and final.get("goal_checks"):
         c.goal_questions=final["goal_checks"]
     arts=[]
+    ledger = {}
     for a in c.artifacts:
         if is_final_artifact(a) or a.get("branch"):continue
         arts.append(dict(id=a["id"],role=a["role"],task=a["intent"],
             findings=[dict(id=f["id"],text=f["statement"],state=f.get("state"),provenance=f.get("provenance")) for f in a.get("findings",[]) if live(c.graph,f["id"])],
             unresolved=a.get("unresolved",[])[:4]))
-    data=dict(goal=c.goal,conditions=c.context,results=arts,
+        plan=a.get("learning",{})
+        ids={f["id"] for f in arts[-1]["findings"]}
+        if plan.get("routes") and plan.get("budget") and any(
+                f.get("product")=="L03" and f["id"] in ids for f in a.get("findings",[])):
+            from .learning import joint_cost
+            ledger=dict(版本=a["id"],预算=plan["budget"]["available"],主选=plan.get("pick",0),
+                        合并=joint_cost(plan),路线=[dict(方向=r["name"],含缓冲小时=r["cost"]["hours"],
+                        缺口=r["cost"]["shortfall"]) for r in plan["routes"]])
+    # Retain the latest decisions per role. Earlier revisions stay addressable
+    # without forwarding all prior iterations of the same task on every review.
+    seen=set()
+    for a in reversed(arts):
+        key=(a["role"],a["task"])
+        if key in seen:
+            a["findings"]=a["findings"][:1]
+            a["unresolved"]=a["unresolved"][:1]
+        seen.add(key)
+        for f in a["findings"]:
+            f["text"] = f["text"][:140]
+        if len(a["findings"]) > 5:
+            a["findings"] = a["findings"][:3] + a["findings"][-2:]
+    data=dict(goal=c.goal,conditions=c.context,results=arts, pending=pending,最新有效排期=ledger,
+        review="在途复查，仅补未覆盖问题" if interim else "交付前核查",
         questions=getattr(c,"goal_questions",[]),
-        completed=getattr(c,"completed_history",[])+[dict(intent=t["intent"],question=t["question"][:160],status=t["status"]) for t in c.tasks.values()][-20:],
+        completed=[dict(intent=t["intent"],question=t["question"][:110],status=t["status"]) for t in (getattr(c,"completed_history",[])+list(c.tasks.values()))[-16:]],
         rejected=c.rejected[-4:],
         actions={k:dict(role=v[0],when=v[1]) for k,v in SCENARIOS.items() if k not in FINAL_ONLY})
     prompt="""逐项检查用户原问题是否得到有依据的回答。按问题完成情况派单，不以角色齐全、轮数或固定报告顺序判断。
 不把顾问自行扩大的全市岗位总量统计或全部代码作者审计当作用户原任务的硬条件。已有可核实样本可作带范围限制的比较。
+pending 内在途任务无需重派。如用户原问题均已回答或有边界，剩余在途项只是重复、扩展或可选验证，返回 ready=true，额外给 "defer":[{"id":"在途任务编号","reason":"为什么不影响原目标"}]。逐项说明。明确要求的任务、冲突、回传和条件变更不得推迟。用户只询问方向时别自行扩大成详细作品排期或执行作品。
+尚未比较投入、行业变化等用户明确或决策必需的问题应尽早纳入，不必等待其余细节。若已有部分结论，说明仍缺哪一项会改变决策的新事实。无变化不再追问同一事实。
 第一次将用户实际要求列成2至6个简短问题；后续保留 questions 中的问题编号，更新其完成情况，不删除尚未回答的问题。
 返回 JSON {"ready":false,"reason":"本轮完成或未完成的具体理由","checks":[{"id":"Q1","question":"用户要求的问题","status":"answered/open/bounded","basis_refs":["真实结果编号"],"reason":"证据如何回答；或为什么只能保留边界"}],"tasks":[{"intent":"允许动作","question":"待核查的具体问题","reason":"会改变哪个判断","trigger":"blocking_gap","basis_refs":["真实编号"]}]}。
 answered必须引用已完成结果，bounded仅用于资料或公开证据确实无法支持、已尝试核查且明确保留的边界。尚有可执行且会改变选择的请求不能归为bounded。
 所有原问题均answered或bounded，且无必要待办时才ready=true。已有一次用户补充或回调不代表整场完成。
+对已经取得的结论，除非有会改变建议的新反证，保留适用边界后结束，不要追加用户没有要求的精确数量、逐公司投递资格、个人分工证明或项目逐项实测。核查请求需说明不同结果分别采取什么行动。
+如已有岗位或行业材料足以完成比较，仅缺排序或修订时，任务中填 "reuse":true 并列出实际使用的依据。需要新增外部事实时填 false。已有合理约定的工作不要重做贡献审计。
 最多提出两项最有价值的任务；不要求行业、岗位或学习按固定顺序介入。不重复完整报告，不因某技能未出现在初读摘录就认定没有材料。
 有目录主题线索且能力会改变选择时可请求个人分析深读；用户提供项目默认核心参与、课程默认掌握大部分，不能仅因缺少逐模块分工就把整份画像判为未完成。独立实现声明另行核对。用户不回答普通未知时可保留明确假设继续协作。
 同一问题已经查过且没有新依据，不改写措辞重复搜索。派单失败、格式错误或调用上限不能当作问题已解决。
+时间以最新有效排期为准，含缓冲小时已包含机动。文字建议删减不等于已经重排。用户要求限时完成作品且主选仍有缺口时，优先审查是否能减少交付范围；确实不可行须说明边界与最低投入。不要把备选路线的缺口当成主线缺口。
+已有证据能限定方向前景时，除非用户要求或结论依赖，不扩展为全行业同口径连续多年统计。
 学习规划提前比较先修与长期投入，有具体矛盾才交叉审查。仅当用户要求阶段计划时才安排详细学习方案。
 """
     try:
@@ -87,14 +120,51 @@ answered必须引用已完成结果，bounded仅用于资料或公开证据确�
     for proposal in proposed[:2]:
         if not isinstance(proposal,dict) or proposal.get("intent") in FINAL_ONLY:continue
         task=c.add(proposal,"问题缺口")
-        if task:added.append(task["id"])
+        if task:
+            if proposal.get("reuse") is not False and reusable_comparison(c,task, proposal.get("reuse")):
+                task["reuse_evidence"]=True
+            added.append(task["id"])
     unanswered=[v["question"] for v in checks if v["status"]=="open"]
-    ready=value.get("ready") is True and bool(checks) and not unanswered and not proposed and not added
+    covered = value.get("ready") is True and bool(checks) and not unanswered and not proposed and not added
+    deferred = {}
+    if covered and interim and pending and isinstance(value.get("defer"),list):
+        # The model may retire discretionary follow-ups only with an explicit
+        # reason for every outstanding item and a grounded answer to the goal.
+        reasons={r["id"]:r["reason"].strip()[:220] for r in value["defer"]
+                 if isinstance(r,dict) and isinstance(r.get("id"),str)
+                 and isinstance(r.get("reason"),str) and r["reason"].strip()}
+        candidates=[c.tasks[v["id"]] for v in pending]
+        if (any(q["status"]=="answered" for q in checks)
+                and all(t["id"] in reasons and (t["origin"].startswith("A") or t["origin"]=="问题缺口")
+                    and not any(t.get(k) for k in ("addressed","issue","event","recheck","feedback_return"))
+                    and t.get("trigger") not in ("evidence_conflict","condition_changed","initial_question")
+                    for t in candidates)):
+            for t in candidates:
+                deferred[t["id"]]=reasons[t["id"]]
+                t.update(status="replaced", deferred_reason=reasons[t["id"]])
+    ready=covered and (not interim or bool(deferred))
     gaps=unanswered or (["必要协作请求未能进入队列，尚不能判定完成"] if proposed and not added else [])
     if not checks:gaps.append("尚未逐项核对用户要求")
-    c.goal_review=dict(ready=ready,reason=str(value.get("reason",""))[:400],checks=checks,gaps=gaps,tasks=added)
+    c.goal_review=dict(ready=ready,interim=interim,deferred=deferred,reason=str(value.get("reason",""))[:400],checks=checks,gaps=gaps,tasks=added)
     c.goal_reviews=getattr(c,"goal_reviews",[])+[dict(c.goal_review,artifacts=[a["id"] for a in c.artifacts])]
     if ready:_queue_synthesis(c,c.goal_review["reason"])
+
+
+def reusable_comparison(c,task,requested=None):
+    """Allow synthesis only with live sources for this role and no new search mandate."""
+    if task["intent"] not in ("compare_roles","compare_industries") or task.get("search_constraints"):
+        return False
+    import re
+    q = task["question"]
+    if requested is not True and not re.search("综合|基于已有|根据此前|已有.*排序|仅依据|结合现有",q):
+        return False
+    if re.search("联网|搜索|补查|新样本|补齐|补充.*(?:岗位|样本|检索)|重新查",q):
+        return False
+    refs = set(task["basis_refs"])
+    eligible = [a for a in c.artifacts if not a.get("branch") and a["role"]==task["role"]]
+    return any((a["id"] in refs or f["id"] in refs) and live(c.graph,f["id"])
+               and f.get("state")=="supported" and f.get("quote")
+               for a in eligible for f in a.get("findings",[]))
 
 
 def reconcile_return(model, history, dispatch):
@@ -104,7 +174,8 @@ def reconcile_return(model, history, dispatch):
     good = set(state.get("decision_refs", []))
     basis = set(dispatch.get("basis_refs", []))
     original, returned = [], []
-    valid_ids = set()
+    background = {}
+    capacity = {}
     req_art = dispatch.get("request_artifact")
     for a in state["artifacts"]:
         if is_final_artifact(a) or a.get("branch"):
@@ -112,31 +183,48 @@ def reconcile_return(model, history, dispatch):
         rows = [dict(id=f["id"], role=a["role"], product=f.get("product"),
                      text=f["statement"][:220], state=f.get("state"))
                 for f in a.get("findings", []) if f["id"] in good and not f.get("boundary")]
-        if (req_art and a["id"] == req_art) or (not req_art and a["role"] == role and a["id"] in basis):
-            original.extend(rows)
-        elif a["id"] in basis:
-            returned.extend(rows)
-        for r in rows:
-            valid_ids.add(r["id"])
-    if not returned:
-        for a in state["artifacts"]:
-            if a["id"] in basis:
-                returned.append(dict(id=a["id"], role=a["role"], text=clean(a.get("brief") or a.get("message") or "未找到新增有效依据"), state=a.get("status")))
-                valid_ids.add(a["id"])
+        if a.get("learning",{}).get("routes") and any(r.get("product")=="L03" for r in rows):
+            from .learning import joint_cost
+            capacity=joint_cost(a["learning"])
+        linked = [r for r in rows if r["id"] in basis]
+        if (req_art and a["id"] == req_art) or (not req_art and a["role"] == role and (linked or a["id"] in basis)):
+            original.extend(linked or rows)
+        elif a["id"] in basis or linked:
+            returned.extend(linked or rows)
+        else:
+            background.setdefault(a["role"], []).extend(rows)
+    # Reserve space per role. Recent updates must not erase the original samples.
+    context = {}
+    for who, facts in background.items():
+        if facts:
+            context[who] = facts[:2] + facts[2:][-3:]
+    def balanced(rows, limit):
+        if len(rows)<=limit:return rows
+        from itertools import zip_longest
+        batches = {}
+        for r in rows:batches.setdefault(r["role"],[]).append(r)
+        return [r for batch in zip_longest(*batches.values()) for r in batch if r][:limit]
+    original, returned = balanced(original,10), balanced(returned,10)
+    valid_ids = {r["id"] for rows in [original, returned, *context.values()] for r in rows}
     allowed_actions = {k: v[0] for k, v in SCENARIOS.items() if k not in FINAL_ONLY}
     data = dict(
         用户目标=history["用户目标"][:800],
         角色=role,
         回调任务=dispatch["question"][:600],
+        当前约束=state.get("planning_context", {}),
+        既有有效判断=context,
+        路线合并预算=capacity,
         原判断=original[:10],
         对方返回依据=returned[:10],
         允许的后续动作=allowed_actions,
     )
     prompt = instructions(role) + """
-你之前向另一位顾问提出了协作请求，或收到影响当前方向排序的跨角色新依据。请仅依据输入中的“原判断”与“对方返回依据”核对并修订你的结论，不要编造新的外部事实，也不要重复常规搜索。
+你之前向另一位顾问提出了协作请求，或收到影响当前方向排序的跨角色新依据。请结合当前约束、既有有效判断、原判断与对方返回依据核对并修订你的结论，不要编造新的外部事实，也不要重复常规搜索。
 如果对方返回改变了你的方向排序、门槛判断、可行性或适用边界，明确写出修订后的判断和变化；如果对方证据不足或未改变结论，明确说明保留原判断及剩余边界。
-若已有目录线索且能力会影响选择，可以请求个人分析定向深读。仅在确实需要下游采取明确行动（如按新排序生成详细排期 draft_path 或核查新行业前提）时，才在 dispatch_proposals 提出至多一项后续任务（intent 严格使用 允许的后续动作 英文键名），否则填空数组。
+若每条路线单独可行但合计超过预算，必须二选一，禁止建议并行完成。answer 和 statement 一律用自然语言指明哪个项目、哪项门槛或哪条返回，内部编号只放 evidence_refs。只为确认能否免修、细化个人分工或补充一次练习时默认先测。已有目录线索且能力足以改变方向选择时才请求定向深读。仅在确实需要下游采取明确行动（如按新排序生成详细排期 draft_path 或核查新行业前提）时，才在 dispatch_proposals 提出至多一项后续任务（intent 严格使用 允许的后续动作 英文键名），否则填空数组。
 返回 JSON {"answer":"2至3句自然中文，说明采纳了对方哪条依据、原判断如何修订或保留","findings":[{"statement":"修订或确认后的判断，不超过120字","evidence_refs":["输入中的真实编号"]}],"changes":["具体变化或维持原因"],"unresolved":["保留的边界"],"dispatch_proposals":[]}。"""
+    if dispatch.get("reuse_evidence"):
+        prompt+="\n本轮综合已有材料，直接给出问题要求的条件化比较、排序及改变顺序的触发条件。不必假设有人提问或回复。"
     value = workflow_ask(model, "dispatch.reconcile", prompt, data,
                          dict(data, 原判断=original[:5], 对方返回依据=returned[:5]))
     findings = []
@@ -151,7 +239,8 @@ def reconcile_return(model, history, dispatch):
     answer = clean(value.get("answer"))[:400] if isinstance(value, dict) else ""
     if not findings and returned:
         fallback_ref = returned[0]["id"]
-        fallback_text = answer or f"已核对{returned[0]['role']}返回结果，保留原判断边界。"
+        fallback_text = f"已核对{returned[0]['role']}返回结果，保留原判断边界。"
+        answer = fallback_text
         findings = [dict(statement=fallback_text[:280], evidence_refs=[fallback_ref], state="assumed")]
     if not answer:
         answer = findings[0]["statement"] if findings else "已核对协作返回结果，保留原有边界。"
@@ -183,6 +272,7 @@ def audit_draft(model, history, dispatch):
             plan_summary = dict(
                 artifact=a["id"],
                 budget=pl.get("budget"),
+                reserve_unit="reserve 为净任务工时的百分比。以下总工时已包含缓冲，不重复计算。",
                 pick=pl.get("pick"),
                 summary=clean(pl.get("summary"))[:260],
                 routes=[dict(name=r["name"], hours=r["cost"]["hours"], shortfall=r["cost"]["shortfall"],
