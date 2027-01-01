@@ -47,6 +47,18 @@ export function attachment(section){
   return wrapper(sheet(x.date+'　/　'+x.choice,section.role+' · '+section.title,body||para('本次尚未取得可核对的独立材料。')));
 }
 export function dossier(report){
+  if(report.edition?.problemDriven){
+    const x=report.edition;
+    let body=(x.checks.length?para(E(x.checks.join('。')),'annotation'):'');
+    body+=(x.conclusions||[]).map(r=>para(E(r.text))).join('');
+    const linked=new Set((x.conclusions||[]).flatMap(r=>r.refs||[]));
+    const evidence=x.sources.filter(r=>linked.has(r.id));
+    body+=title('本轮证据与范围')+(evidence.length?evidence.map(r=>para(link(r)+'<br>'+E(r.quote||r.text))).join(''):para('详细依据可在各顾问产物中查看。'));
+    let output=sheet(x.issued||'','本次讨论结论',body);
+    if(x.plan?.valid)output+=sheet('阶段安排','实践与验收',practice(x.plan,x.resources||[]));
+    return wrapper(output);
+  }
+
   const x=report.edition,p=x.plan,src=new Map(x.sources.map(r=>[r.id,r])),refs=[];
   const cite=id=>{
     const row=src.get(id);if(!row)return '';

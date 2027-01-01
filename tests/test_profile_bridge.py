@@ -15,6 +15,14 @@ from tests.test_learning import design
 class BridgeModel(FixtureModel):
     def ask_bounded(self, stage, system, data, short):
         self.inputs.append(data)
+        if stage == "dispatch.frontier":
+            done={t["intent"] for t in data["completed"]}
+            tasks=[]
+            for intent,question in (("check_requirements","比较两类岗位要求"),("draft_path","按已知周期形成阶段方案")):
+                if intent not in done:tasks.append(dict(intent=intent,question=question,reason="回应测试中的比较和规划目标",basis_refs=["USER_GOAL"],trigger="blocking_gap"))
+            return dict(ready=not tasks,tasks=tasks,reason="必要比较与规划已办理")
+        if stage == "discussion.summary":
+            return dict(findings=[dict(statement="保留已核实的岗位与学习安排",evidence_refs=list(data["facts"])[-3:])],limitations=[])
         if stage == "solo.rewrite":
             return dict(text="模型只重写这一条")
         if stage == "solo.profile":
@@ -63,14 +71,13 @@ class ProfileBridgeTests(unittest.TestCase):
         self.addCleanup(sessions.stop)
         self.models = []
         self.client = offline_app(self.archive,self.models).test_client()
-        for name, repl in (("jnit.site_search.run_research",research),
-                           ("jnit.discourse.spontaneous",lambda *_:False)):
+        for name, repl in (("jnit.site_search.run_research",research),):
             p = patch(name,repl)
             p.start()
             self.addCleanup(p.stop)
 
     def submit(self, goal, role=PERSONAL, parent=None, **params):
-        response = self.client.post("/api/runs",json=dict(start_analysis=True,goal=goal,role=role,
+        response = self.client.post("/api/runs",json=dict(start_analysis=True,pace="auto",goal=goal,role=role,
                                       parent_id=parent and parent["id"],**params))
         self.assertEqual(response.status_code,202,response.get_json())
         path = "/api/runs/"+response.get_json()["id"]
@@ -149,7 +156,7 @@ class ProfileBridgeTests(unittest.TestCase):
         first = self.publish(a)
         g = self.submit("比较后端和算法，四周每周六小时，不联网",None,
                         profile_action="import",snapshot_id=first["id"])
-        self.assertEqual(len(g["report"]["sections"]),4)
+        self.assertEqual({s["role"] for s in g["report"]["sections"]},{PERSONAL,"职业匹配","学习规划"})
         self.assertFalse(any(t["role"]==PERSONAL for t in g["turns"]))
         self.assertIn("接口测试实际案例",str(self.models[-1].inputs))
         for marker in (a["id"],"姓名不共享","私有技能标识","简历私有内容","个人私有目标"):
@@ -171,7 +178,7 @@ class ProfileBridgeTests(unittest.TestCase):
         self.assertTrue(sync["profile_applied"])
         self.assertIn("仅核对响应码",str(self.models[-1].inputs))
         self.assertNotIn("接口测试实际案例",str(self.models[-1].inputs))
-        self.assertEqual(len(sync["imports"]),3)
+        self.assertEqual(len(sync["imports"]),2)
         self.assertFalse(any(t["role"]=="行业分析" for t in sync["turns"]))
         self.assertEqual(self.client.post(path+"/profile-preview",json={"snapshot_id":new["id"]}).status_code,409)
         more = self.submit("只解释一下原因",None,sync,mention="个人分析")

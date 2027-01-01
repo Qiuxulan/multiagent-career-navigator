@@ -50,12 +50,12 @@ class CooperationTests(unittest.TestCase):
         restore_pending(c,Room("继续"),[dict(id="bad",status="pending",event="old")])
         self.assertFalse(c.tasks)
 
-    def test_no_duplicate_self_handoff(self):
+    def test_request_without_basis_is_rejected(self):
         c=Collaboration("帮我做选择")
         c.artifacts=[dict(id="A1",role=P)]
         c.add(dict(intent="verify_skill",question="能力如何",reason="重复"),"A1")
         self.assertFalse(c.tasks)
-        self.assertEqual(c.proposals[-1]["status"],"合并")
+        self.assertEqual(c.proposals[-1]["status"],"拒绝")
 
     def test_same_speaker_one_turn(self):
         c=Collaboration("选择")

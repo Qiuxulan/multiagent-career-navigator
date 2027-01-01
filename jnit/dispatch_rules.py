@@ -61,7 +61,7 @@ SCENARIOS = {
         '检查阶段先后、重复学习、预算与验收成果是否一致。发现超出条件时说明具体超出量或缺口，再提出修改任务。',
         '计划检查结果、冲突项、修订要求'),
     'finalize_recommendation': ('职业匹配','关键问题已处理，需要汇总职业选择结果',
-        '整合已有效的个人、岗位、行业和路径产物，给出主方向、备选方向、选择理由与调整条件。标注仍未解决的分歧，不把待核实信息当已证实。',
+        '围绕用户实际要求，整合相关的有效判断，给出结论、理由与调整条件。只有用户要求方向比较时才给主备方向，只有需要阶段规划时才使用路径。标注仍未解决的分歧，不把待核实信息当已证实。',
         '回应用户目标的推荐、依据链、备选条件和未解决事项'),
     'finalize_plan': ('学习规划','推荐与必要复核已有结果，需要汇总阶段安排',
         '使用已经核实或明确标记为假设的产物形成最终阶段安排，说明主备方向、里程碑和复盘条件。不要在汇总时引入未经讨论的新事实。',
@@ -97,7 +97,9 @@ def dispatch_prompt(task):
     intent=task['intent']
     role,condition,instruction,output=SCENARIOS[intent]
     if task.get("cooperative"):
-        return ("\n"+instruction+" 交付"+output+"。只有发现需要帮助的具体问题才附一项 dispatch_proposals，"
+        if role == "职业匹配":
+            instruction += " 行业前景缺口通过 verify_premise、compare_industries 或 assess_risk 请求行业分析，写清影响哪个候选；不直接搜索知乎。"
+        return ("\n"+instruction+" 交付"+output+"。只有发现会改变判断的具体问题才附一项 dispatch_proposals，同一角色可以再次处理不同问题。学习规划可提前比较准备成本或先修，不能因为其他角色未交齐报告而推迟。已请求核查的问题返回后会送回原请求方修订，不要重复请求同一证据。"
                 '补查岗位时可附 search_constraints 对象，例如 {"source_type":"company_official","required_fields":["投递状态","Python要求"]}。'
                 '仅明确指定官网时用 company_official。行业可用 enterprise_disclosure 或 official_statistics。'
                 '格式 [{"intent":"允许的动作","question":"需要查什么","reason":"结论会怎样变","basis_refs":["依据编号"],"trigger":"new_finding"}]，否则填空数组。')

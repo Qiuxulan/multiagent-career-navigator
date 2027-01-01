@@ -1,7 +1,7 @@
 import {esc as e,safeUrl} from './format.js';
 
 const $=id=>document.getElementById(id);
-const label={'个人分析':'在核对项目材料','职业匹配':'在对照岗位要求','行业分析':'在核对业务案例','学习规划':'在核算实践安排','四方合议':'在整理不同意见'};
+const label={'个人分析':'在核对项目材料','职业匹配':'在对照岗位要求','行业分析':'在核对业务案例','学习规划':'在核算实践安排','四方合议':'在整理不同意见','综合结论':'在整合有效判断'};
 const sourceLink=x=>safeUrl(x.link||x.url)?'<a target="_blank" rel="noreferrer" href="'+e(safeUrl(x.link||x.url))+'">'+e(x.title||'查看原文')+' ↗</a>':e(x.title||x.basis||'材料依据');
 export function readingRoom({room,getRun,error}){
   const menu=document.createElement('details');

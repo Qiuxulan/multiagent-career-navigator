@@ -49,7 +49,7 @@ def window(source, terms, size):
 
 def select(items, queries, limits, overview, names=''):
     budget = limits.evidence_chars if overview else min(limits.evidence_chars, limits.focused_chars)
-    count = min(limits.source_limit, 8 if overview else 4)
+    count = min(limits.source_limit, 16 if overview else 4)
     terms = list(dict.fromkeys(tokens(' '.join(queries))))[:64]
     seen, originals, used, selected = set(), set(), Counter(), []
     for item in items:
@@ -64,7 +64,7 @@ def select(items, queries, limits, overview, names=''):
         words = terms
         if item.get('page') and names:
             words = [a.strip().lower() for a in re.split(r'[,，;；\n]', names) if a.strip()] or terms
-        piece = window(item, words, min(budget, 1200 if overview else 1100))
+        piece = window(item, words, min(budget, max(240, min(700, budget // max(1, count-len(selected)))) if overview else 1100))
         fingerprint = re.sub(r'\s+', '', piece['text'])
         if not fingerprint or fingerprint in seen:
             continue
@@ -125,7 +125,7 @@ def overlaps(piece, old):
 
 def merge_windows(existing, fresh, used, task, limits, overview):
     """Protect already used evidence, tables and complementary sections, within one shared budget."""
-    count=min(limits.source_limit,8 if overview else 4)
+    count=min(limits.source_limit,16 if overview else 4)
     budget=limits.evidence_chars if overview else min(limits.evidence_chars,limits.focused_chars)
     asked=set().union(*facets(task))
     chosen,covered,by_file=[],set(),Counter()

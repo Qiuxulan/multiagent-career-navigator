@@ -174,7 +174,34 @@ def select(rows,k,name=None,num=3,branch=False):
         if mark not in seen:seen.add(mark);chosen.append(v)
     return (chosen+[v for v in pool if v not in chosen])[:num]
 
+def prepare_problem(result,old):
+    rep=result["report"]
+    arts=result["coordination"]["artifacts"]
+    final=next((a for a in reversed(arts) if a.get("problem_driven") and a["intent"] in ("finalize_recommendation","revise_candidates","feedback_impact")),None)
+    if not final:return
+    rows=sources(rep,arts,result["coordination"]["evidence"]["nodes"])
+    learning=next((a["learning"] for a in reversed(arts) if a.get("learning",{}).get("routes")),None)
+    data=next((s["data"] for s in rep.get("sections",[]) if s["role"]==L),{})
+    choice=learning["routes"][learning["pick"]]["name"] if learning else ""
+    plan=schedule(data,choice) if learning else {}
+    checks=list(result["coordination"].get("completion_gaps",[]))
+    previous=old.get("report",{}).get("edition",{})
+    history=previous.get("history",[])+[dict(revision=rep.get("revision",1),change="按本轮问题更新有据结论",topic="question",roles=final.get("contributors",[]),outcome="问题交付")]
+    rep["edition"]=dict(problemDriven=True,choice=choice,plan=plan,issued=date.today().isoformat(),
+        checks=checks,sources=rows,changed=True,history=history,opinions=[],notes=[],extra=[],compare=[],
+        resources=data.get("resources",[]),diagnostics=[],focus=[r["id"] for r in rows],proofs=[],
+        expert="",preferred=False,split=False,feedback=[],switch=data.get("switch",""),
+        conclusions=[dict(text=f["statement"],refs=f["evidence_refs"]) for f in final["findings"]
+                     if f.get("state")!="superseded"],
+        selfReport=next((r["id"] for r in reversed(rows) if r["kind"]=="self"),None))
+    for section in rep.get("sections",[]):
+        section["publication"]=dict(date=date.today().isoformat(),checks=checks,choice=choice,
+            rows=[r for r in rows if r["role"]==section["role"]],plan=plan if section["role"]==L else {})
+
+
 def prepare(result,old,change,scoped):
+    if result.get("coordination",{}).get("engine")=="coop-v10":
+        return prepare_problem(result,old)
     rep=result['report']
     c=rep.get('council') or {}
     if not c or not rep.get('sections'):return

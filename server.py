@@ -620,7 +620,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
                     if snapshot and result["status"] in ("completed","needs_revision","turn_limit"):
                         if action=="sync" and final["status"]=="completed":
                             edition=result.get("report",{}).get("edition") or {}
-                            if not (edition.get("plan") or {}).get("valid"):
+                            if (not edition.get("problemDriven") or any(a.get("learning",{}).get("routes") for a in result.get("coordination",{}).get("artifacts",[]))) and not (edition.get("plan") or {}).get("valid"):
                                 final["status"]="needs_revision"
                         final["profile_applied"] = final["status"]=="completed" or action!="sync"
                         if final["profile_applied"]:

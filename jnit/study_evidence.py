@@ -108,7 +108,7 @@ def locator(row):
     return name+' · '+page+f"第 {row['start']}–{row['end']} 行"
 
 
-def collect(session, task, *, existing=(), trace=None):
+def collect(session, task, *, existing=(), trace=None, overview=False):
     """Read only catalogued public passages. Reserve a slot per relevant project."""
     if session.overview is None:session.prepare()
     index=session.index
@@ -117,7 +117,7 @@ def collect(session, task, *, existing=(), trace=None):
     def add(r,score):
         if not r or r.get("kind")!="local_file" or r.get("reference_only") or not public_candidate(r):return
         if PROFILE_LINE.search(metric_spacing(r.get('text',''))):return
-        if r.get('category')=='profile' or re.search(r"(?i)(?:[A-Z]:\\Users\\|api[_-]?key\s*[:=]\s*['\"]?[^\s]{12}|password\s*[:=])",r['text']):return
+        if (not overview and r.get('category')=='profile') or re.search(r"(?i)(?:[A-Z]:\\Users\\|api[_-]?key\s*[:=]\s*['\"]?[^\s]{12}|password\s*[:=])",r['text']):return
         key=(r["path"],r.get("page"),r["start"])
         if key not in found or found[key][0]<score:found[key]=(score,r)
     if index:
@@ -125,7 +125,9 @@ def collect(session, task, *, existing=(), trace=None):
         if not existing:
             trace["opened"]=index.expand([task],overview=True)
         small=len(index.files)<=18
-        if small:
+        if overview:
+            pass  # Reuse the balanced intake rather than repeat goal-based retrieval.
+        elif small:
             for r,idx in index.entries:
                 if idx:
                     for line in idx.candidate_passages(list(idx.catalog)[:18],max_per_file=3):
@@ -169,7 +171,7 @@ def collect(session, task, *, existing=(), trace=None):
     selected=[];seen=set()
     for pass_no in range(2):
         for r in ranked:
-            if len(selected)>=12:break
+            if len(selected)>=(16 if overview else 12):break
             group='/'.join(r['path'].split('/')[:2])
             if (not pass_no and group in seen) or any(x['path']==r['path'] for x in selected):continue
             selected.append(r);seen.add(group)

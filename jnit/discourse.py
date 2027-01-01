@@ -73,21 +73,6 @@ def make_task(c,origin,role,question,key,kind,roles,ev=None,why=""):
     c.tasks[ident]=t
     return t
 
-def spontaneous(c,plan):
-    """Choose which two perspectives to reconcile from the work actually present."""
-    if any(a.get("forum") for a in c.artifacts) or getattr(c,"exchange_started",False):return False
-    routes=plan['learning']['routes']
-    if len(routes)<2:return False
-    c.exchange_started=True
-    if any(r["cost"]["shortfall"] for r in routes):
-        roles=[L,J];q="现有任务超时。哪项岗位能力必须保留，哪些可以延期？"
-    elif any(f.get("provenance") in ("项目或团队结果","团队分工","用户自述") for a in c.artifacts if a["role"]==P for f in a['findings']):
-        roles=[P,J];q="两条路都能排下。哪项项目经验更容易对照岗位证明？分工不明的部分怎么处理？"
-    else:
-        roles=[I,L];q="哪一个真实场景值得现在练习？如何把它缩成能验收的作品？"
-    make_task(c,plan,roles[0],q,"first:"+plan["id"],"compare",roles,why=q)
-    return True
-
 def respond_next(c,task,a):
     forum=a.get("forum")
     if not forum:return

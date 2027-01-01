@@ -45,7 +45,7 @@ class Fake:
 
 class SiteContracts(unittest.TestCase):
     def test_config_complete_and_scoped(self):
-        self.assertEqual(set(PRODUCTS), {f"{k}{n:02d}" for k, end in [('J', 8), ('I', 10)]
+        self.assertEqual(set(PRODUCTS), {f"{k}{n:02d}" for k, end in [('J', 8), ('I', 11)]
                                          for n in range(1, end+1)})
         self.assertTrue(allowed("https://m.example.org/a", ["example.org"]))
         for u in ("https://example.org.evil.net", "https://example.org@evil.net",

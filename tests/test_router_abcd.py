@@ -27,6 +27,7 @@ class TrialPolicyTests(unittest.TestCase):
     def test_task_changes(self):
         c=Collaboration("比较两个方向")
         c.opening(P)
+        c.add(dict(intent="verify_premise",question="核查影响比较的行业前提",reason="影响方向排序",basis_refs=["USER_GOAL"]),"用户")
         task=next(t for t in c.ready() if t["role"]==I)
         m=stub(dict(id=task["id"],reason="先核行业前提"))
         self.assertEqual(c.choose(m)["role"],I)
@@ -35,6 +36,7 @@ class TrialPolicyTests(unittest.TestCase):
     def test_invalid_selection_falls_back(self):
         c=Collaboration("比较两个方向")
         c.opening(P)
+        c.add(dict(intent="verify_premise",question="核查一个行业前提",reason="影响比较",basis_refs=["USER_GOAL"]),"用户")
         m=stub(dict(id="unknown",reason="任意改派"))
         self.assertEqual(c.choose(m)["role"],P)
         self.assertFalse(m.experiment_log[0]["valid"])
@@ -74,4 +76,4 @@ class TrialPolicyTests(unittest.TestCase):
         a=data["attempts"][0]
         self.assertEqual(a["intent"],"profile_overview")
         self.assertEqual(a["task_id"],data["recoveries"][0]["task_id"])
-        self.assertNotEqual(a["task_id"],data["attempts"][1]["task_id"])
+        self.assertEqual(a["task_id"],data["attempts"][1]["task_id"])

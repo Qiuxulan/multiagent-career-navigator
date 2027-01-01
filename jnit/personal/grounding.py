@@ -30,7 +30,7 @@ def recover(text, quote):
 def prepare_claims(items, available, trace):
     """Restore original spans before review. Ignore all model-supplied validation flags."""
     result = []
-    for c in items[:8]:
+    for c in items[:16]:
         if not isinstance(c,dict) or not isinstance(c.get('source'),str) or not isinstance(c.get('fact'),str):
             continue
         c = dict(c)
@@ -106,8 +106,8 @@ def rank_claims(items, available, task, limit, *, diversify=False):
         def score(row):
             c,s,words = row
             gain = sum(len(g & (words-covered))/len(g) for g in groups)
-            if diversify and s.get("category")=="project" and project(s) not in folders:
-                gain+=.32 if words or re.search("实现|指标|数据|评测|对照|测试",c["fact"]) else 0
+            if diversify:
+                gain = 2 * (project(s) not in folders) + .2 * gain
             return (s.get('kind')!='self_report', c.get('status')!='pending',
                     gain + .25*(s.get('path') not in paths) + .06*len(words-covered),
                     c.get('status','supported')=='supported',len(words))

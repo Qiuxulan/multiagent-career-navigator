@@ -68,6 +68,8 @@ export function marketReport(doc,opts={}) {
   return css+'<article class="market-report"><small class="eyebrow">'+(job?'职业匹配':'行业分析')+'　／　'+e(t.source_mode)+'　·　'+e(doc.checked)+'</small>'+
     (opts.isExport?'':'<h1>'+e(doc.title)+'</h1>')+'<p class="intro">'+e(doc.lead)+'</p>'+line('建议先做',doc.next)+
     chapter('本轮变更',map(doc.changes,x=>note(x)))+
+    chapter('知乎行业讨论',map(doc.community,p=>entry(p.stance||'待核查',p.author,
+      label(p)+note(p.date||'日期未提供')+note(p.relevance)+quote(p.quote||p.text))))+
     fold('查看用户条件和问题',quote(doc.statement))+
     (job?vacancies(doc,idx):industry(doc,idx))+
     chapter('核验记录',note(t.stop+'。进入筛选 '+t.candidates+' 份，产物保留 '+t.selected+' 份。')+

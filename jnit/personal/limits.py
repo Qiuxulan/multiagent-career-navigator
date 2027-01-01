@@ -15,12 +15,12 @@ class Limits:
     chunk_lines: int = 120
     chunk_chars: int = 4000
     long_line_chars: int = 32000
-    overview_files: int = 12
+    overview_files: int = 20
     deep_files: int = 6
     batch_mb: int = 24
     search_hits: int = 12
     overview_hits: int = 10
-    source_limit: int = 8
+    source_limit: int = 16
     per_file: int = 2
     evidence_chars: int = 9000
     focused_chars: int = 4200

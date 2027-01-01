@@ -57,7 +57,7 @@ export function computeRunStats(run) {
   };
 }
 
-const methodText={peer_probe:"顾问请求补查",joint_decision:'四方合议',peer_reply:'顾问接续',open_discussion:'发起讨论',user_feedback:'回应反馈',model_within_priority:'模型选择',delivery:'独立分析'};
+const methodText={peer_probe:"顾问请求补查",joint_decision:'整合结论',peer_reply:'顾问接续',open_discussion:'发起讨论',user_feedback:'回应反馈',model_within_priority:'模型选择',delivery:'独立分析'};
 const intentText={question:'答疑与试算',lookup:'补查依据',discussion:'多方讨论',explore:'备选比较',history:'回顾决策',horizon:'长期判断',time:'时间调整',ownership:'项目分工',direction:'方向调整',preference:'投递偏好',repository:'仓库核验'};
 const routerText={llm:'模型分派',guarded:'模型建议经校验调整',rules:'规则分派',fallback:'模型结果不可用，规则接管'};
 
@@ -84,7 +84,7 @@ export function progressView(run) {
     for(const t of seg.items){
       const a=t.artifact||{}, m=t.metrics?.actor||{}, trace=a.search_trace||{};
       if(!t.receipt_only){
-        const who=a.council?'四方合议':t.role;
+        const who=a.council?'四方合议':t.speaker||t.role;
         if(prev!==who)rounds++;
         if(prev&&prev!==who&&who!=='四方合议'&&prev!=='四方合议')handoffs++;
         prev=who;

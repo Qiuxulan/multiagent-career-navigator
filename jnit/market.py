@@ -243,5 +243,12 @@ def standalone(model,role,task,history):
             if not body.strip():continue
             seen.add(rid)
             pages.append(source(rid,body,goal="",category="给定原文"))
-    if prefix=="J":return career(model,text,pages,trace,goals,online,prior,delta)
-    return industry(model,text,pages,trace,online,delta,brief)
+    reply=career(model,text,pages,trace,goals,online,prior,delta) if prefix=="J" else industry(model,text,pages,trace,online,delta,brief)
+    if online and role == "行业分析":
+        from .zhihu import supplement,attach
+        community=supplement(model,role,text,[dict(terms=t) for t in trace.get("public_terms",[])],
+                             prefix+"Community")
+        attach(reply.artifact,community)
+        if community:
+            reply.artifact["independent"]["community"]=community
+    return reply

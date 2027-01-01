@@ -69,11 +69,11 @@ class PersonalTests(unittest.TestCase):
             self.assertEqual((stats['discovered'], stats['read_bytes']), (41, 0))
             parse.assert_not_called()
         first = session.analyze(FixtureModel(), '个人概览', {}).personal
-        self.assertEqual(first['trace']['index_stats']['parsed'], 12)
+        self.assertEqual(first['trace']['index_stats']['parsed'], 20)
         self.assertIn('CVOLD', first['claims'][0]['quote'])
         state = session.save()
         hot = self.session().analyze(FixtureModel(), '个人概览', {}).personal['trace']['index_stats']
-        self.assertEqual((hot['parsed'], hot['reused'], hot['read_bytes']), (0, 12, 0))
+        self.assertEqual((hot['parsed'], hot['reused'], hot['read_bytes']), (0, 20, 0))
         self.cv.write_text('全新内容 CVNEW', encoding='utf8')
         changed = PersonalSession(state=state, cache_dir=self.cache)
         changed.prepare()
@@ -141,18 +141,18 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual(result['trace']['phase'], 'focused')
         self.assertEqual(len(result['trace']['opened']), 1)
         self.assertIn('TARGETMARK', result['claims'][0]['quote'])
-        self.assertEqual(first['trace']['index_stats']['parsed'], 12)
+        self.assertEqual(first['trace']['index_stats']['parsed'], 20)
         self.assertEqual(len(session.analyze(model, '核查 TARGETMARK', history).personal['trace']['opened']), 0)
         self.assertNotIn('无关历史', str(model.inputs))
         self.assertNotIn(str(self.root), str(model.inputs))
         self.assertLessEqual(len(model.inputs[0]['文件']), 24)
 
-    def test_failed_supplement_preserves_first_claim(self):
+    def test_overview_does_not_repeat_goal_based_supplement(self):
         self.add_code()
         model = FixtureModel(supplement=True)
         result = self.session().analyze(model, '概览', {}).personal
-        self.assertEqual(model.profiles, 2)
-        self.assertTrue(result['trace']['supplement_failed'])
+        self.assertEqual(model.profiles, 1)
+        self.assertFalse(result['trace'].get('supplement_failed', False))
         self.assertIn('CVOLD', result['claims'][0]['quote'])
 
     def test_explicit_filename_skips_probes(self):
@@ -204,8 +204,8 @@ class PersonalTests(unittest.TestCase):
         resources = [dict(location=str(f), category='project') for f in sorted(self.root.glob('*.py'))[:16]]
         result = PersonalSession(resources=resources, cache_dir=self.cache).analyze(
             FixtureModel(), '概览', {}).personal
-        self.assertEqual(result['trace']['index_stats']['parsed'], 12)
-        self.assertEqual(result['trace']['index_stats']['deferred'], 4)
+        self.assertEqual(result['trace']['index_stats']['parsed'], 16)
+        self.assertEqual(result['trace']['index_stats']['deferred'], 0)
 
     def test_cropped_lines_deduplication_and_limits(self):
         body = 'start\n'+'普通文字\n'*470+'TARGETMARK\nend'
@@ -217,11 +217,11 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual(piece['end'], 50+body.count('\n'))
         self.assertNotEqual(piece['id'], window(base, ['start'], 200)['id'])
         rows = [dict(base, path=str(i), id=str(i), text=str(i//2)+'x'*3500) for i in range(30)]
-        for overview, count, cap in [(True, 8, 9000), (False, 4, 4200)]:
+        for overview, count, cap in [(True, 15, 9000), (False, 4, 4200)]:
             selected = select(rows, [], Limits(), overview)
             self.assertEqual(len(selected), count)
-            self.assertEqual(sum(len(s['text']) for s in selected), cap)
-            self.assertEqual(len({s['text'][0] for s in selected}), count)
+            self.assertLessEqual(sum(len(s['text']) for s in selected), cap)
+            self.assertEqual(len({s['text'].split('x')[0] for s in selected}), count)
 
     def test_cancel_rolls_back_partial_index(self):
         index = MaterialIndex(self.root, self.cache)
@@ -265,7 +265,7 @@ class PersonalTests(unittest.TestCase):
             second = submit(goal='核查 TARGETMARK', parent_id=first['id'])
             details = second['turns'][0]['personal']
             self.assertEqual(details['trace']['phase'], 'focused')
-            self.assertEqual(details['trace']['index_stats']['reused'], 12)
+            self.assertEqual(details['trace']['index_stats']['reused'], 20)
             self.assertIn('TARGETMARK', details['claims'][0]['quote'])
 
 

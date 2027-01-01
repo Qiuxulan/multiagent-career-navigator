@@ -91,3 +91,28 @@ class RetrievalTests(unittest.TestCase):
             PersonalSession(
                 self.root, cache_dir=self.base / "cache", retrieval_mode="invalid"
             )
+
+
+class OverviewCoverageTests(unittest.TestCase):
+    def test_nested_project_does_not_displace_sibling_courses(self):
+        from jnit.personal.index import representative_files
+        files = [dict(path=f"root/career-project/module{i}/README.md") for i in range(50)]
+        files += [dict(path="root/operating-systems/report.md"),
+                  dict(path="root/statistics/report.md")]
+        picked = representative_files(files, 3)
+        self.assertEqual(len(picked), 3)
+        self.assertTrue(any("operating-systems" in f["path"] for f in picked))
+        self.assertTrue(any("statistics" in f["path"] for f in picked))
+
+    def test_overview_preserves_more_than_eight_valid_claims(self):
+        from jnit.personal.grounding import prepare_claims
+        from jnit.personal.evidence import EvidenceLedger
+        sources = {f"S{i}": dict(id=f"S{i}", kind="local_file", path=f"course{i}/report.md",
+                    text=f"课程知识与实验记录{i}", revision="v1", category="mixed") for i in range(12)}
+        claims = [dict(source=k, fact=v["text"], quote=v["text"], dimension="知识",
+                       basis="material", status="supported") for k,v in sources.items()]
+        prepared = prepare_claims(claims, sources, {})
+        self.assertEqual(len(prepared), 12)
+        accepted, rejected = EvidenceLedger().accept(prepared, sources, "职业规划")
+        self.assertEqual(len(accepted), 12)
+        self.assertEqual(rejected, [])

@@ -18,7 +18,7 @@ DESIGN = """你是学习规划师。围绕用户给出的方向和作品目标�
 每个任务的 hours 为四个非负数字，单位小时，依次是阅读、开发、评测、文档，不能重复计入课程总时长。先列1至3个共同任务，再按先修顺序为每个方向给2至4个专项任务。共享任务不能重复列。一个方向也能独立交付。多方向必须分开估时且目标深度一致，pick从0开始。
 列3至5项能力，学历届别是资格限制，不是学习内容。个人仅自述或缺少独立证据时先诊断，不能断言不会或免修。有实证才跳过。任务写出可重现实操标准。若有历史计划，只调整受影响项，保留已通过的结果。每项文字不超过70字。refs只用输入里出现的ID，自述使用USER_GOAL。只生成2组具体公开技术关键词，每组2至4短词，不带站点、个人信息、路径、标点。"""
 
-DESIGN += """若还缺只有用户能回答的信息，可加 clarify 对象，含 question 和 reason。时间由系统单独询问，无须重复。不要在说明、任务名、验收条件、调整建议里写总时数和周数，以程序计算为准。project 要包括数据来源、对照基线和复现办法。任务可以增加单独的 basis 字段描述估时依据，例如要编写几条用例、对照几个基线，不给总时间。"""
+DESIGN += """群聊需要其他角色核查时，额外给 dispatch_proposals 数组，每项含 intent、question、reason、trigger、basis_refs。只请求会改变路径的具体问题，引用输入的判断编号，不把普通未知反复交给用户。没有需要则为空数组。若还缺只有用户能回答的信息，可加 clarify 对象，含 question 和 reason。时间由系统单独询问，无须重复。不要在说明、任务名、验收条件、调整建议里写总时数和周数，以程序计算为准。project 要包括数据来源、对照基线和复现办法。任务可以增加单独的 basis 字段描述估时依据，例如要编写几条用例、对照几个基线，不给总时间。"""
 
 
 def clean(v,limit=160):
@@ -172,7 +172,9 @@ def normalize(raw, data, limits):
     if type(idx)!=int or idx not in range(len(routes)):idx=0
     return dict(summary=clean(raw.get("summary"),350),budget=limits,shared=common,routes=routes,skills=skills,
                 pick=idx,switch=clean(raw.get("switch")),version=1,
-                queries=raw.get("queries",[]),resources=[],reviews=[])
+                queries=raw.get("queries",[]),resources=[],reviews=[],
+                dispatch_proposals=[p for p in raw.get("dispatch_proposals",[]) if isinstance(p,dict)][:2]
+                if isinstance(raw.get("dispatch_proposals"),list) else [])
 
 
 def render(plan,compare=False):
@@ -358,6 +360,7 @@ def learning(model,task,history,dispatch):
         plan=reprice(dispatch["scope_plan"],limits)
     elif reuse:
         plan=reprice(old,limits)
+        plan["dispatch_proposals"]=[]
         if not dispatch or intent=="review_work":
             plan=track_effort(plan,goal)
         plan["changes"]=[]
@@ -365,6 +368,8 @@ def learning(model,task,history,dispatch):
             plan["changes"].append(f'更新预算 {old["budget"]["available"]}h → {limits["available"]}h，保留已完成任务的依据。')
     else:
         instructions=guidance(limits) if solo and not compare else DESIGN
+        if compare:
+            instructions += "\n本轮是准备成本或先修比较，请直接回答当前问题。summary写明共享先修、方向特有知识与持续学习负担，risk说明该方向独有的长期难点。任务估时只代表阶段验证投入，不代表完整掌握该职业所需的总时长，也不把默认试算周期当作用户给出的长期周期。"
         incremental=None
         if "_route_candidates" in history:
             ledger=history.get("协作状态",{})
@@ -465,6 +470,8 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
     base=list((dispatch or {}).get("basis_refs",[]))
     if not base:base=["USER_GOAL"]
     findings=[]
+    if compare and plan.get("summary"):
+        findings.append(dict(product="L02",statement=plan["summary"],state="assumed",evidence_refs=base))
     for r in plan["routes"]:
         c=r["cost"]
         margin=f"超出 {c['shortfall']}h" if c["shortfall"] else "在预算内"
@@ -497,4 +504,5 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
         artifact["brief"]+=f"按{chosen['name']}这条路线，净任务{cost['net_minutes']/60:g}小时，加上{cost['buffer_minutes']/60:g}小时缓冲。"
         if cost['shortfall']:artifact["brief"]+=f"还需要缩减{cost['shortfall']:g}小时，延期项见周表。"
     if trace: artifact["search_trace"]=trace
-    return Reply(answer=answer,artifact=artifact)
+    return Reply(answer=answer,artifact=artifact,
+                 dispatch_proposals=plan.get("dispatch_proposals",[]) if dispatch else [])

@@ -42,7 +42,8 @@ def task_evidence(e,task):
 def profile(model,task,session,reply):
     from .profiles import identify
     previous = getattr(session, "previous_profile", None)
-    ev,trace=collect(session,task,existing=reply.personal.get("sources",[]),trace=reply.personal.get("trace"))
+    overview = reply.personal.get("trace", {}).get("phase") == "overview"
+    ev,trace=collect(session,task,existing=reply.personal.get("sources",[]),trace=reply.personal.get("trace"),overview=overview)
     task_evidence(ev,task)
     for i, skill in enumerate((previous or {}).get("skills", []), 1):
         if skill.get("level") != "未展示":
@@ -57,6 +58,9 @@ def profile(model,task,session,reply):
     valid=set(rows)|{c["id"] for c in ev["calculations"]}
     data=dict(用户目标=short(task,1000),材料=packet(ev,520))
     prompt = PROFILE
+    if overview:
+        prompt += "\n本次为首次完整画像。简历是部分经历自述，不能作为覆盖范围的上限，课程和项目原文应独立纳入。skills 同时覆盖本批材料中的课程知识、论文研究、背景和项目能力，每份不同经历至少一项，最多16项。保留与当前目标关系不大的已读经历，说明其可迁移能力。projects 仅作为项目展开区，不限制整份画像的经历数量。课程采用用户约定的掌握大部分，不能推断细节精通。论文只按原文与姓名核对署名。skills 每个字段最多40字，简历建议一条、追问两条，优先保证画像覆盖。"
+        data["资料覆盖范围"] = trace.get("overview_coverage", {})
     if previous:
         data["上版草稿"] = {key: [{k: v for k,v in row.items() if k not in ("item_id","refs")}
                                for row in previous.get(key, [])] for key in ("skills","resume","projects","interview")}
@@ -64,7 +68,7 @@ def profile(model,task,session,reply):
         prompt += "\n结合上版草稿修订，保留无关内容。U0 是本轮输入，U1 起为上版能力，仅以 U 为依据时按自述处理。不得据此推断独立开发。"
     dto=workflow_ask(model,"solo.profile",prompt,data,dict(data,材料=packet(ev,260)))
     projects=records(dto.get("projects"),("name","context","work","outcome"),valid,3)
-    skills=records(dto.get("skills"),("name","level","basis","test"),valid,9)
+    skills=records(dto.get("skills"),("name","level","basis","test"),valid,16 if overview else 9)
     resume=records(dto.get("resume"),("text","boundary"),valid,3)
     interview=records(dto.get("interview"),("question","demo"),valid,4)
     def assigned(refs):

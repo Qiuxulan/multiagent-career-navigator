@@ -181,7 +181,45 @@ def cached_opinion(model,role,rows,options,old,stop,voices,cache):
         _worker.council_cache={}
 
 
+def synthesize(model,history):
+    """Answer the actual goal from valid findings, without requiring four roles or a plan."""
+    state=history["协作状态"]
+    good=set(state.get("decision_refs",[]))
+    facts={}
+    owners={}
+    for a in state["artifacts"]:
+        if a["intent"] in FINAL or a.get("branch"):continue
+        for f in a.get("findings",[]):
+            if f["id"] in good and not f.get("boundary"):
+                facts[f["id"]]=dict(role=a["role"],text=f["statement"],state=f.get("state"))
+                owners[f["id"]]=a["role"]
+    data=dict(goal=history["用户目标"],conditions=history.get("补充条件",[]),facts=facts)
+    prompt="""根据已有有效判断回答用户的原问题。只整合输入中的证据，不新增外部事实。
+不要求每个角色发言，不要求必须有学习方案。用户只问局部问题时交付该问题的结论。
+有学习方案时沿用已有预算和阶段，不编造工时；没有方案时不能声称已经排好学习计划。
+保留未解决的分歧和条件，不把项目成果升级为个人独立能力。
+返回 JSON {"findings":[{"statement":"一项回答或有边界的建议，最多100字","evidence_refs":["输入中支持该项的真实判断编号"],"dimension":"conclusion/action/condition"}],"limitations":["影响使用的具体边界"]}。
+最多六项，每项只包含所引依据支持的内容。只引用输入已有编号，不把条件、偏好当作事实证明。"""
+    value=workflow_ask(model,"discussion.summary",prompt,data,data)
+    findings=[]
+    for row in value.get("findings",[])[:6] if isinstance(value,dict) and isinstance(value.get("findings"),list) else []:
+        if not isinstance(row,dict) or not isinstance(row.get("statement"),str):continue
+        refs=row.get("evidence_refs")
+        if not isinstance(refs,list) or not refs or any(not isinstance(r,str) or r not in facts for r in refs):continue
+        findings.append(dict(statement=row["statement"][:400],evidence_refs=list(dict.fromkeys(refs)),
+                             dimension=row.get("dimension","conclusion"),state="assumed"))
+    limitations=value.get("limitations",[]) if isinstance(value,dict) else []
+    limitations=[str(v)[:250] for v in limitations[:4]] if isinstance(limitations,list) else []
+    text="\n".join(f["statement"] for f in findings) or "已有材料不足以形成有据结论，保留已完成的核查结果。"
+    return Reply(answer=text,artifact=dict(status="done" if findings else "partial",brief=text[:220],
+        message=text,problem_driven=True,findings=findings,caveats=limitations,
+        contributors=list(dict.fromkeys(owners[r] for f in findings for r in f["evidence_refs"])),
+        delivery_type="conditional" if limitations else "answer"))
+
+
 def decide(model,history,dispatch):
+    if dispatch.get("problem_driven"):
+        return synthesize(model,history)
     state=history["协作状态"]
     plan,previous,rows=active_rows(history)
     if not plan:raise ValueError("还缺学习方案，请先安排实践路线")

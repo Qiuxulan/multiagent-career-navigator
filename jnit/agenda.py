@@ -156,7 +156,7 @@ class Agenda(Coordinator):
             from .gap_review import comparison_cards
             if not getattr(self,"cooperative",False):comparison_cards(self,a)
             a["capability_snapshot"]=brief(self)
-            if a["role"]==P and not a.get("clarify") and a["intent"]=="verify_skill" and a.get("unresolved") and not any(x.get("clarify") for x in self.artifacts[:-1] if x["role"]==P):
+            if not getattr(self,"cooperative",False) and a["role"]==P and not a.get("clarify") and a["intent"]=="verify_skill" and a.get("unresolved") and not any(x.get("clarify") for x in self.artifacts[:-1] if x["role"]==P):
                 a["clarify"]={"question":"这些项目里，你具体负责了哪个模块，有能独立重跑的结果吗？","reason":"区分项目成果与个人贡献，避免误判能力。"}
         if a["intent"] in publication_actions:
             a["approved_text"] = project_recommendation(self.graph, a)

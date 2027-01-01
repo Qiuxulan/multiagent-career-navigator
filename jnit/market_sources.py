@@ -232,6 +232,7 @@ def acquire(model,prefix,brief,task,scope,goals,prior=None):
         for batch in batches:
             if batch:pages.append(batch.pop(0))
     trace=dict(queries=log,selected=0,chars=0,candidates=len(pages),excluded=reject,
+               public_terms=[p["terms"] for p in plan[:2]],
                stop="完成指定检索" if pages else "未获得符合范围的详情正文",
                source_mode="指定链接" if links else "联网检索")
     if links and len(exact)<len(links):trace["excluded"].append("部分链接不在允许范围，未访问。")

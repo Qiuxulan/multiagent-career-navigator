@@ -62,6 +62,9 @@ class Model:
         if self.reasoning_effort not in ("medium", "high", "disabled"):
             self.reasoning_effort = "high"
         self.calls = []
+        self.zhihu_key = config.get("JNIT_ZHIHU_ACCESS_SECRET") or ""
+        self.zhihu_enabled = str(config.get("JNIT_ZHIHU_ENABLED","0")).lower() in ("1","true","on")
+        self.zhihu_cache = {}
         if not self.key:
             raise ValueError("请在 .env 或环境变量中设置 JNIT_LLM_API_KEY")
 
@@ -175,7 +178,8 @@ class Model:
         if workflow:
             cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":3700,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
                    "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
-                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600}[workflow]
+                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":1100, "discussion.summary":1800,
+                   "zhihu.plan":800,"zhihu.select":2000}[workflow]
             payload.update(temperature=0, max_tokens=cap)
         for attempt in range(2):
             if stage or workflow or research:
