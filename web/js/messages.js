@@ -669,7 +669,9 @@ export function createMessagesController({
     for (const ev of latestByTask) {
       const p = document.createElement('span');
       const statusText = (RECOVERY_LABELS[ev.outcome] || '处理中').replace('{n}', String(ev.recovered_turn ?? ''));
-      p.textContent = `${ev.role || '顾问'} · ${statusText}${ev.reason ? `（${ev.reason}）` : ''}`;
+      const who=ev.failed_roles?.length?ev.failed_roles.join('、'):(ev.role||'顾问');
+      const phase=ev.executor==='四方合议'?' · 合议调用':'';
+      p.textContent = `${who}${phase} · ${statusText}${ev.reason ? `（${ev.reason}）` : ''}`;
       el.append(p);
     }
     containerEl.append(el);

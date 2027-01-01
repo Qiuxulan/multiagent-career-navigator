@@ -240,7 +240,27 @@ function renderHistoryList() {
       closeMobileDrawers();
       loadRun(item.id);
     });
-    container.append(btn);
+    const row=document.createElement('div');
+    row.className='history-row';
+    const remove=document.createElement('button');
+    remove.type='button';
+    remove.className='history-delete';
+    remove.textContent='删除';
+    remove.setAttribute('aria-label','删除讨论：'+item.goal);
+    remove.disabled=busy||submitting||item.status==='running';
+    remove.addEventListener('click',async()=>{
+      if(busy||submitting)return;
+      if(!window.confirm('删除这条历史记录及其后续追问？删除后无法恢复。'))return;
+      remove.disabled=true;
+      try{
+        const result=await api('/api/runs/'+encodeURIComponent(item.id),{method:'DELETE'});
+        cachedParent=null;
+        if(result.deleted.includes(currentId))resetToNewDiscussion();
+        await refreshHistory();
+      }catch(error){showError(error.message);remove.disabled=false;}
+    });
+    row.append(btn,remove);
+    container.append(row);
   }
 }
 
@@ -491,6 +511,7 @@ async function handleSubmit(event) {
     currentRun = null;
     submitting = false;
     sites.restore(sites.getSettings(), { markTouched: false });
+    materials.setDrawerOpen(false);
     setBusy(true);
 
     $('welcome').hidden = true;

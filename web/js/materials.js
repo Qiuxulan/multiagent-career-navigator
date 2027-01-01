@@ -106,6 +106,7 @@ export function createMaterialsController({
   function setDrawerOpen(open) {
     drawerEl.hidden = !open;
     toggleBtn.setAttribute('aria-expanded', String(open));
+    toggleBtn.querySelector('#material-action').textContent = open ? '收起 ▴' : '展开 ▾';
   }
 
   function render() {
@@ -312,6 +313,12 @@ export function createMaterialsController({
 
   // Event bindings
   toggleBtn.addEventListener('click', () => setDrawerOpen(drawerEl.hidden));
+  drawerEl.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      setDrawerOpen(false);
+      toggleBtn.focus();
+    }
+  });
   addBtn.addEventListener('click', () => {
     if (!inputEl.value.trim()) return;
     addLocation(inputEl.value);

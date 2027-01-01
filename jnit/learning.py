@@ -3,6 +3,7 @@ from copy import deepcopy
 from math import ceil, isfinite
 import re
 
+from .study_time import budget, number
 from .context_budget import learning_input, take, workflow_ask
 from .learning_resources import find_resources, resource_lines
 from .site_search import _no_links
@@ -22,47 +23,6 @@ DESIGN += """若还缺只有用户能回答的信息，可加 clarify 对象，�
 
 def clean(v,limit=160):
     return _no_links(v).replace("|","／").replace("\n"," ").strip()[:limit] if isinstance(v,str) else ""
-
-
-def number(text):
-    if not text:return 0
-    if text.isdigit() or '.' in text:return float(text)
-    s=text.replace("两","二")
-    digits="零一二三四五六七八九"
-    if "十" in s:
-        a,b=s.split("十",1)
-        return (digits.find(a) if a else 1)*10+(digits.find(b) if b else 0)
-    return digits.find(s)
-
-
-def budget(goal, previous=None):
-    """Only explicit user statements change the time constraints."""
-    previous=previous or {}
-    values={"weeks":6,"weekly":8,"reserve":20,**{k:previous[k] for k in ("weeks","weekly","reserve") if k in previous}}
-    # Approximate study months only. Recruitment duration is a separate constraint.
-    goal="\n".join(re.sub(r"(\d+|[一二三四五六七八九十两]+)个月",
-          lambda m:f'{number(m[1])*4:g}周',part) if re.search("准备|学习|计划|调整|改成|复习",part)
-          and not re.search("连续实习|到岗|出勤|实习时长",part) else part for part in goal.splitlines())
-    # An ordinal in a question about the schedule is not a new total duration.
-    goal=re.sub(r"第\s*(?:\d+|[一二三四五六七八九十两]+)\s*(?:个)?(?:星期|周)", "该周",goal)
-    confirmed=set(previous.get('confirmed',[]))
-    num=r"(\d+(?:\.\d+)?|[一二三四五六七八九十两]{1,3})"
-    # Compact weekly availability, excluding statements which explicitly give a total.
-    goal=re.sub(r"(?<!每)(\d+|[一二三四五六七八九十两]+)\s*周[\s，,×x*]*(?=(?:\d+(?:\.\d+)?|[一二三四五六七八九十两]+)\s*(?:个)?(?:小时|h\b))",r"\1周，每周",goal,flags=re.I)
-    patterns={"weeks":r"(?<!每)(?<!每个)"+num+r"\s*(?:个)?(?:星期|周)(?![一二三四五六日])",
-              "weekly":r"(?:每周|一周|每星期)[^。；，\n\d]{0,12}?"+num+r"\s*(?:个)?(?:小时|h\b)",
-              "reserve":r"(?:缓冲|预留)[^。；，\n\d]{0,5}?"+num+r"\s*[%％]"}
-    for k,p in patterns.items():
-        found=[m[1] for m in re.finditer(p,goal,re.I) if not (k=="weeks" and m[1] in ("1","一")
-               and re.match(r"[^。，；\n]{0,8}"+num+r"\s*(?:个)?(?:小时|h\b)",goal[m.end():],re.I))]
-        if found:
-            n=number(found[-1])
-            if (k=="reserve" and 0<=n<=100) or (k=="weekly" and 0<n<=168) or (k=="weeks" and 1<=n<=260 and n==int(n)):
-                values[k]=int(n) if k=="weeks" else n
-                confirmed.add(k)
-    values["confirmed"]=sorted(confirmed)
-    values["available"]=round(values["weeks"]*values["weekly"],2)
-    return values
 
 
 def compute(tasks, constraints):
@@ -231,7 +191,7 @@ def render(plan,compare=False):
     assumed="、".join(v for k,v in [("weeks","周期"),("weekly","每周时数"),("reserve","缓冲")] if k not in b["confirmed"])
     lines.append(f'{b["weeks"]} 周 × 每周 {b["weekly"]:g} 小时，预算 {b["available"]:g} 小时，返工缓冲 {b["reserve"]:g}%。'+
                  (f'{assumed}为试算假设。' if assumed else "采用用户条件。"))
-    lines.append("任务估时按分钟合计，返工缓冲向上取整到小时。资源标称时长单列，避免与练习重复计入。")
+    lines.append("一年按 52 周、一个月按 52/12 周折算，取完整周。时间区间按下限排期。任务估时按分钟合计，返工缓冲向上取整到小时。资源标称时长单列，避免与练习重复计入。")
     if "reserve_minutes" in b:
         lines[-2:]=[f'周期 {b["weeks"]} 周，每周 {b["weekly"]:g} 小时，其中机动 {b["reserve_minutes"]} 分钟。'+
                     (f'{assumed}为试算假设。' if assumed else "采用用户条件。"),"任务时间按分钟汇总。"]

@@ -114,6 +114,8 @@ class MaterialCollection:
         remaining = self.limits.total_mb * 1_000_000 - self.stats['read_bytes'] - self.probe_bytes
         budget = min(self.limits.batch_mb * 1_000_000, remaining)
         lookup = {r['id']: idx for r, idx in self.entries if idx}
+        profiles = {r['id'] for r, idx in self.entries if idx and
+                    r.get('metadata', {}).get('kind') == 'github_profile'}
         words = set(tokens(' '.join(queries))) - {'项目', '能力', '是否', '个人', '分析', '材料', '资料'}
         files = representative_files([f for f in self.files if not f.get('failed') and public_candidate(f)], len(self.files))
         # Warm overview selects the same representatives. Follow-ups use the remaining slots for new files.
@@ -125,7 +127,7 @@ class MaterialCollection:
             doc = bool(re.search(r'readme|报告|report|论文|paper|总结|实验', name))
             bulk = f['type'] in {'.csv', '.json'} or f['size'] > 4_000_000
             if overview:
-                return (f['reference_only'], not important, bulk, not doc, -score)
+                return (f['material_id'] not in profiles, f['reference_only'], not important, bulk, not doc, -score)
             return (-score, bulk, not doc)
         prior = self.focus_paths if supplemental else {}
         self.focus_paths = {}

@@ -293,6 +293,14 @@ class Model:
             except requests.RequestException as exc:
                 event["error"] = "network_error"
                 event["error_type"]=type(exc).__name__
+                cause=exc
+                chain=[]
+                for _ in range(5):
+                    chain.append(type(cause).__name__)
+                    cause=cause.__cause__ or cause.__context__
+                    if cause is None:break
+                event["connection_causes"]=chain
+                event["proxy_configured"]=bool(requests.utils.get_environ_proxies(self.url))
                 # Retry a transient transport failure once, within the existing
                 # two-attempt budget. Never disable TLS verification or retry a
                 # certificate failure, account error or short intent deadline.
@@ -300,6 +308,7 @@ class Model:
                 if (attempt == 0 and workflow != "intent.route" and transient
                         and "CERTIFICATE_VERIFY_FAILED" not in str(exc).upper()):
                     event["retry"] = "transport"
+                    check_stop()
                     time.sleep(0.7)
                     continue
                 raise RuntimeError("无法连接模型服务，请检查网络和配置") from None

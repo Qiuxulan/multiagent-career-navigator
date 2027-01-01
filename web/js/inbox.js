@@ -19,7 +19,11 @@ export function groupQuestions(){
     for(const q of items){
       let node=nodes.get(q.key);
       nodes.delete(q.key);
-      if(node&&node.dataset.state===q.status)continue;
+      if(node&&node.dataset.state===q.status&&node.querySelector('span')?.textContent===q.question)continue;
+      if(active?.key===q.key){
+        active=q;
+        reply.textContent='回复'+q.role+' · '+q.question+'　×';
+      }
       const line=document.createElement('div');
       line.className='ask-group';
       line.dataset.key=q.key;

@@ -14,7 +14,7 @@ def trial(s):
     if re.search(r"先问问|先不改|试算|暂时不.{0,3}改|不用.{0,3}改|不要改|仅假设|只是假设",s):return True
     if re.search("正式改|确认改|就按|现在确定|已确定|实际只剩|最终确定",s):return False
     # A qualification about what to drop after confirming hours is not a hypothetical budget.
-    return any(re.search(r"如果|假如|假设|要是",part) and re.search(r"周|小时|时间|工时|天",part)
+    return any(re.search(r"如果|假如|假设|要是",part) and re.search(r"周|星期|小时|分钟|时间|工时|天|年|月|季度",part)
                for part in re.split("[。；！？\n]",s))
 
 def resolve(model,ev,goal,prior):
@@ -43,7 +43,9 @@ def resolve(model,ev,goal,prior):
             mode="llm"
             # Rule-confirmed changes, explicit evidence requests, simulations and
             # read-only history queries cannot be rewritten by a model.
-            if kind in ("question","horizon") and k in READ and not trial(text):
+            if kind=="question" and k=="ownership" and not trial(text) and not re.search(r"[?？]",text):
+                kind,owner="ownership",P
+            elif kind in ("question","horizon") and k in READ and not trial(text):
                 wants_alternative = bool((frag and frag in text) or re.search(r"加入|加上|也考虑|另一个|作为备选|放进来|一起比较", text))
                 if (k!="lookup" or r in (P,J,I)) and (k!="explore" or wants_alternative):
                     kind=k

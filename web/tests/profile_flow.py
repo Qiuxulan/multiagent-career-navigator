@@ -12,7 +12,7 @@ from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import server
-from test_profile_bridge import offline_app, research
+from tests.test_profile_bridge import offline_app, research
 
 
 def check(directory):

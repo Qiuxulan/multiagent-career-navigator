@@ -161,6 +161,36 @@ def create_app(model_factory=Model, *, archive_dir=None):
                 remember(job)
             return jsonify(sorted(reversed(list(catalog.values())), key=lambda j:j["created"], reverse=True))
 
+    @app.delete("/api/runs/<job_id>")
+    def delete_run(job_id):
+        # A follow-up depends on its ancestors. Delete descendants together so
+        # surviving conversations never point at a missing parent.
+        with archive_lock, lock:
+            if not re.fullmatch("[a-f0-9]{32}",job_id):
+                return jsonify(error="记录不存在"),404
+            records={key:disk_job(key) for key in catalog}
+            records.update(jobs)
+            if not records.get(job_id):
+                return jsonify(error="记录不存在"),404
+            selected={job_id}
+            while True:
+                more={key for key,value in records.items() if value and value.get("parent_id") in selected}
+                if more<=selected:break
+                selected.update(more)
+            if any(records[key]["status"]=="running" for key in selected):
+                return jsonify(error="请先停止这条记录及后续追问中正在运行的讨论"),409
+            try:
+                for key in selected:
+                    (archive/(key+".json")).unlink(missing_ok=True)
+            except OSError:
+                return jsonify(error="删除存档失败，请重试"),500
+            for key in selected:
+                jobs.pop(key,None)
+                catalog.pop(key,None)
+                inboxes.pop(key,None)
+                stop_events.pop(key,None)
+        return jsonify(deleted=sorted(selected))
+
     @app.get("/api/runs/<job_id>")
     def get_run(job_id):
         with lock:
