@@ -130,14 +130,13 @@ export function createPanelController({
   tokenCountEl,
   durationCountEl,
   retryCountEl,
-  maxTurnsEl,
   budgetNoteEl,
 }) {
   function setRoleBudgetHint(selectedRole) {
     if (selectedRole) {
       budgetNoteEl.textContent = `当前为单角色模式（${selectedRole}），实际只执行 1 轮独立交付。`;
     } else {
-      budgetNoteEl.textContent = '按交付进度结束。同一顾问连续处理的步骤合并为一轮。达到上限后，可在原对话中继续。';
+      budgetNoteEl.textContent = '根据问题解答和交付进度自主结束。你可以随时停止讨论。';
     }
   }
 
@@ -202,6 +201,5 @@ export function createPanelController({
     render,
     reset,
     setRoleBudgetHint,
-    getMaxTurns: () => Number(maxTurnsEl.value) || 20,
   };
 }

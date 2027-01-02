@@ -272,6 +272,7 @@ def audit(result):
         elif kind=="explore":ev["impact"]="新增方向独立比较，现行计划保持不变。"
         elif kind=="discussion" and not used:ev["impact"]="已补充各方意见，未替换正式决策依据。"
         elif kind=="preference" and not used:ev["impact"]="尚未与当前路线唯一对应，未据此确认投递顺序。"
+        elif ev.get("clarification") and not ev.get("retired_by"):ev["impact"]=ev["clarification"]
         elif kind=="question":ev["impact"]="仅答疑，未更新评估范围。"
         elif ev["kind"] in ("mute","clarify_scope"):ev["impact"]=notice(ev)
         else:

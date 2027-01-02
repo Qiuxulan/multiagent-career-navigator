@@ -40,13 +40,13 @@ def discussion_view(records):
     return result
 
 
-def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=None,
+def run(model,goal,*,role=None,first_role='个人分析',max_turns=None,context=None,
         on_turn=None,on_start=None,on_recovery=None,materials=None,personal=None,resources=None,names='',min_handoffs=0,inbox=None,prior=None,policy=None,after_artifact=None,token_limit=None,checkpoint=None,prior_evidence=None,strategy=None,prior_tasks=None):
-    if type(max_turns) is not int or max_turns<1:raise ValueError('轮数应为正整数')
+    if max_turns is not None and (type(max_turns) is not int or max_turns<1):raise ValueError('轮数应为正整数')
     if type(min_handoffs) is not int or min_handoffs<0:raise ValueError('最低转交数不能小于零')
     current=role or first_role
     if current not in ROLES:raise ValueError('未知角色：'+current)
-    if not role and max_turns<=min_handoffs:raise ValueError('轮数上限至少要比最低转交数多一轮')
+    if not role and max_turns is not None and max_turns<=min_handoffs:raise ValueError('轮数上限至少要比最低转交数多一轮')
     result=dict(goal=goal,mode='single' if role else 'group',turns=[],status='running')
     if personal is None:
         from .personal import PersonalSession
@@ -64,6 +64,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         coordinator.has_personal_materials=bool(getattr(personal,"resources",None))
         # The baseline changes task ordering only, not feedback understanding.
         coordinator.router=model
+        coordinator.experiment=getattr(model,"experiment","")
         coordinator.dialogue_enabled=bool(getattr(model,"ask_bounded",None))
     graph=getattr(coordinator,"graph",None)
     channel=inbox if coordinator and hasattr(inbox,"take") else None
@@ -107,7 +108,11 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             result["imports"] = imports
             previous = [t for t in imports if t["role"] != "个人分析"] + previous
         if not checkpoint:active=coordinator.choose(model)
-    while (role or active) and len(result['turns']) < (1 if role else max_turns):
+    # Interactive sessions finish through the coordinator. Benchmarks can opt into a bound.
+    def at_limit():
+        return max_turns is not None and len(result["turns"]) >= max_turns
+
+    while (role and not result["turns"]) or (active and not at_limit()):
         check_stop()
         if channel:
             if cooperative and active.get("joint") and hasattr(channel,"wait_for_decision"):
@@ -182,6 +187,9 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             result["attempts"].append(m)
             return m
         try:
+            if cooperative:
+                from .agenda_memory import reuse_decision
+                reuse_decision(coordinator,model,active)
             if cooperative and active.get("op")=="exchange":
                 from .discourse import exchange
                 reply=exchange(model,active,history)
@@ -250,6 +258,9 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             record['shared_count']=shared_count
         result['turns'].append(record)
         if role:
+            from .delivery_b import speak
+            speak(model,None,record)
+            body_end,body_stop=perf_counter(),len(getattr(model,"calls",[]))
             result['status']='single_completed'
             record['metrics']=record_attempt(True,body_end,body_stop)
             publish(record)
@@ -286,6 +297,11 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                 inbox.anchor=number
                 inbox.observe(current,record["artifact"],record["answer"])
 
+            if cooperative:
+                from .delivery_b import speak,audit_response
+                speak(model,coordinator,record)
+                audit_response(coordinator,model,record)
+                body_end,body_stop=perf_counter(),len(getattr(model,"calls",[]))
             record["selection"]=deepcopy(coordinator.decisions[-1])
             if after_artifact:after_artifact(coordinator,channel,record)
             record["evidence_delta"]=dict(issues=[deepcopy(i) for i in graph.issues if number in (i.get("opened_at"),i.get("closed_at"))],open=[i['id'] for i in graph.pending()],raised=[i['id'] for i in graph.issues if i["opened_at"]==number],closed=[i['id'] for i in graph.issues if i.get('closed_at')==number],
@@ -299,7 +315,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         handoffs=record['completed_handoffs']
         following=None
         if channel:
-            if len(result["turns"])<max_turns and hasattr(channel,"wait_for_answers"):
+            if not at_limit() and hasattr(channel,"wait_for_answers"):
                 independent = cooperative and any(
                     t["role"]!=current and not t.get("joint") and not t.get("finalize_approved")
                     and not t.get("feedback_return") for t in coordinator.eligible())
@@ -310,7 +326,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
             live.enqueue(coordinator,channel,channel.take())
         cost=metrics(getattr(model,"calls",[]),0)
         budget_reached=bool(token_limit and cost["input"]+cost["output"]>=token_limit)
-        if budget_reached or len(result["turns"])==max_turns:
+        if budget_reached or at_limit():
             if channel:
                 with channel.lock:
                     channel.sealed=True
@@ -329,7 +345,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
                     if following is None:
                         if finish and not coordinator.completion_gaps(handoffs):result['status']='completed'
                         else:result['status']='insufficient_work' if handoffs<min_handoffs else 'needs_revision'
-        if channel and not following and not budget_reached and len(result["turns"])<max_turns:
+        if channel and not following and not budget_reached and not at_limit():
             late=channel.take(seal=True)
             if late:
                 live.enqueue(coordinator,channel,late)
@@ -372,5 +388,12 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
     if channel:
         from .report_versions import project
         project(result)
+    if role or cooperative:
+        from .delivery_b import compose
+        try:
+            compose(model,result,carried+result["turns"])
+        except (KeyError,TypeError,ValueError,AttributeError,IndexError) as exc:
+            result["report"]["writing_error"]=type(exc).__name__
+        result["calls"]=list(getattr(model,"calls",[]))
     result['metrics']=metrics(result['calls'],perf_counter()-started)
     return result

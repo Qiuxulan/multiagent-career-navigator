@@ -16,7 +16,7 @@ const $ = id => document.getElementById(id);
 const profileUI = createProfileUI({ loadRun, showError, refreshHistory,
   getPace: () => $('pace').value,
   groupSettings: () => ({site_settings:sites.getForRequest(false),
-    intent_router:intentSwitch.checked, max_turns:panel.getMaxTurns()}),
+    intent_router:intentSwitch.checked}),
   isLocked: () => busy || submitting || materials.isPicking() });
 
 let selectedRole = '';
@@ -76,7 +76,6 @@ const panel = createPanelController({
   tokenCountEl: $('token-count'),
   durationCountEl: $('duration-count'),
   retryCountEl: $('retry-count'),
-  maxTurnsEl: $('max-turns'),
   budgetNoteEl: $('budget-note'),
 });
 
@@ -168,7 +167,6 @@ function syncInteractiveStates() {
   if (!locked) showStopButton(false);
   $('send').disabled = submitting || picking || (busy && !!selectedRole);
   $('new').disabled = locked || picking;
-  $('max-turns').disabled = locked;
   $('site-open').disabled = locked;
   document.querySelectorAll('.role-list [data-role]').forEach(btn => { btn.disabled = locked || picking; });
   document.querySelectorAll('.history-item').forEach(btn => { btn.disabled = locked; });
@@ -457,12 +455,6 @@ async function handleSubmit(event) {
   // If user pasted a material path/URL without clicking Add, commit it first so they can verify scope
   if (materials.commitPendingInput()) return;
 
-  const maxTurns = panel.getMaxTurns();
-  if (!selectedRole && (maxTurns < LIMITS.GROUP_MIN_TURNS || maxTurns > LIMITS.MAX_TURNS)) {
-    showError(`后台执行步数上限需为 ${LIMITS.GROUP_MIN_TURNS}–${LIMITS.MAX_TURNS} 的整数。`);
-    return;
-  }
-
   const { resources, names } = materials.getPayload();
   const isFollowUp = Boolean(currentId);
   const payload = {
@@ -472,7 +464,6 @@ async function handleSubmit(event) {
     role: selectedRole || null,
     parent_id: currentId || null,
     mention: target, mention_trace:sentTo, reply_key:questions.key(target),
-    max_turns: maxTurns,
     resources,
     names,
   };

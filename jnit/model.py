@@ -63,6 +63,7 @@ class Model:
         if self.reasoning_effort not in ("medium", "high", "disabled"):
             self.reasoning_effort = "high"
         self.calls = []
+        self.delivery_enabled=True
         self.zhihu_key = config.get("JNIT_ZHIHU_ACCESS_SECRET") or ""
         self.zhihu_enabled = str(config.get("JNIT_ZHIHU_ENABLED","0")).lower() in ("1","true","on")
         self.zhihu_cache = {}
@@ -185,10 +186,14 @@ class Model:
         if research:
             payload.update(temperature=0, max_tokens=1000 if research == 'plan' else 4600)
         if workflow:
-            cap = 650 if workflow.startswith(("council.","forum.")) else {"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":6500,"solo.rewrite":500,"intent.route":180,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
-                   "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1000,
-                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":2400, "dispatch.reconcile":1200, "dispatch.audit":1200, "discussion.summary":1800,
+            cap = 650 if workflow.startswith(("council.","forum.")) else {"report.compose":5700,"speak.turn":1500,"dialog.check":620,"dispatch.delta":900,"dispatch.reuse":440,"market.jobs":4900,"market.sector":3800,"market.plan":850,"solo.profile":6500,"solo.rewrite":500,"intent.route":480,"intent.domain":260,"learning.start": 3200, "learning.report": 3600, "path.design": 3600,
+                   "path.queries":650, "path.resources":1800, "path.review":2200, "team.review":3500,"dialog.public":1350,
+                   "peer.inspect":850, "peer.resolve":800, "trial.choose": 380, "trial.tools": 400, "dispatch.choose": 400, "dispatch.replenish": 1600, "dispatch.frontier":2400, "dispatch.reconcile":1850, "dispatch.audit":1200, "discussion.summary":1800,
                    "zhihu.plan":800,"zhihu.select":2000,"market.outlook":1100}[workflow]
+            if workflow=="dispatch.delta":
+                cap=min(3600,max(600,360*len(data.get("work",[]))))
+            if workflow=="report.compose" and len(data.get("目录",[]))>4:
+                cap=9000
             payload.update(temperature=0, max_tokens=cap)
         previous = {}
         for attempt in range(2):
@@ -211,13 +216,13 @@ class Model:
                     and isinstance(data,dict) and (
                         (research=="plan" and data.get("产出规则") and not data.get("同伴补查"))
                         or (workflow=="path.resources" and data.get("检索结果"))
-                        or workflow in ("zhihu.plan","zhihu.select","solo.profile")
+                        or workflow in ("zhihu.plan","zhihu.select","solo.profile","report.compose","speak.turn","dialog.check","dispatch.reconcile","dispatch.choose","dispatch.frontier","dialog.public","path.review","intent.route")
                         or stage in ("plan","profile","review")
                         or (research=="report" and data.get("仅提取本批原文")))):
                 event["structured_pass"]=True
             if workflow=="path.design" and isinstance(data,dict) and data.get("调度指令") and "本次预算" in data:
                 event["outline"]=True
-            if (attempt and previous.get("finish_reason") == "length" and (
+            if (attempt and previous.get("finish_reason") == "length" and (research=="report" or workflow in ("dispatch.frontier","dialog.public","path.review") or
                     previous.get("reasoning_tokens") or workflow in ("zhihu.plan","zhihu.select")
                     or (workflow == "path.design" and "调度指令" not in data))):
                 event["direct_retry"] = True
@@ -234,6 +239,13 @@ class Model:
                     "zhihu.plan", "zhihu.select", "market.plan", "market.jobs",
                     "path.queries", "dispatch.choose", "solo.rewrite"):
                 event["extraction"] = True
+            if (research=="report" and getattr(self,"adaptive_reasoning",False)
+                    and isinstance(data,dict) and data.get("每条判断的product必选其一")):
+                # The next validator checks each excerpt against its own page.
+                # Do not spend a full reasoning budget to fill an extraction quota.
+                event["extraction"]=True
+            if workflow in ("speak.turn","dialog.check","report.compose","dispatch.delta","dispatch.reuse","intent.domain") and getattr(self,"adaptive_reasoning",False):
+                event["extraction"]=True
             previous = event
             request_body = self._thinking(payload, event, event.get("stage"))
             self.calls.append(event)
@@ -242,7 +254,7 @@ class Model:
                 check_stop()
                 response = requests.post(self.url + "/chat/completions", json=request_body,
                                          headers={"Authorization": "Bearer " + self.key},
-                                         timeout=(4, 30) if workflow=="intent.route" else (10, 150))
+                                         timeout=(4, 30) if workflow=="intent.route" else (10, 55 if workflow in ("speak.turn","dialog.check","report.compose") else 150))
                 event["http_status"] = response.status_code
                 if not response.ok:
                     if response.status_code in (401, 402, 403, 429):
@@ -353,6 +365,24 @@ class Model:
 
 def structured_result(value, data, stage):
     """Check minimum coverage before the normal product/grounding validators."""
+    if stage=="dispatch.reconcile":
+        return (isinstance(value.get("answer"),str) and bool(value["answer"].strip())
+                and isinstance(value.get("findings"),list) and all(isinstance(x,dict)
+                    and isinstance(x.get("evidence_refs"),list) for x in value["findings"]))
+    if stage=="report.compose":
+        return isinstance(value.get("pages"),list) and len(value["pages"])==len(data["目录"])
+    if stage in ("speak.turn","dialog.public","path.review"):
+        return bool(isinstance(value.get("answer"),str) and value["answer"].strip())
+    if stage=="intent.route":return bool(value.get("owner") and value.get("kind"))
+    if stage=="dispatch.choose":
+        pool=data.get("candidates") or []
+        if not pool or "task_id" not in pool[0]:return type(value.get("index")) is int
+        if not isinstance(value.get("reason"),str) or not value["reason"].strip():return False
+        if value.get("decision") in ("reconsider","deliver"):return not data.get("reviewed")
+        return (value.get("decision")=="execute" and bool(value.get("gain")) and
+                any(all(value.get(k)==t[k] for k in ("task_id","role","action")) for t in pool))
+    if stage=="dispatch.frontier":return isinstance(value.get("checks"),list) and bool(value["checks"])
+    if stage=="dialog.check":return type(value.get("answered")) is bool
     if stage == "zhihu.plan":
         from .site_search import _terms
         rows = value.get("queries")
@@ -408,4 +438,4 @@ def structured_result(value, data, stage):
               or row.get("product") not in data["每条判断的product必选其一"]):
             return False
         seen.add(refs[0])
-    return len(seen)>=min(2,len(pages))
+    return bool(seen) if stage=="research.report" else len(seen)>=min(2,len(pages))

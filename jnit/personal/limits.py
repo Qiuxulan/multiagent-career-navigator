@@ -16,6 +16,8 @@ class Limits:
     chunk_chars: int = 4000
     long_line_chars: int = 32000
     overview_files: int = 32
+    # Total units across overview batches. Focused searches keep their source_limit.
+    overview_units: int = 24
     deep_files: int = 6
     batch_mb: int = 24
     search_hits: int = 12

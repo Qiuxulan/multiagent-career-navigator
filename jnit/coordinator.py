@@ -30,7 +30,8 @@ class Coordinator:
     def normalize_request(self,proposal,origin):
         if not isinstance(proposal,dict):return proposal
         value=dict(proposal);changes=[]
-        if not value.get("intent") and isinstance(value.get("action"),str) and value["action"] in SCENARIOS:
+        if (isinstance(value.get("action"),str) and value["action"] in SCENARIOS
+                and (not value.get("intent") or value["intent"]==SCENARIOS[value["action"]][0])):
             value["intent"]=value["action"];changes.append("intent")
         for target,aliases in {"question":("details",),"reason":("why",)}.items():
             if not isinstance(value.get(target),str) or not value[target].strip():
@@ -154,7 +155,7 @@ class Coordinator:
         findings=artifact.get('findings',[])
         if not isinstance(findings,list):findings=[]
         checked=[]
-        for i,finding in enumerate(findings[:24 if task["role"]=="个人分析" else 12],1):
+        for i,finding in enumerate(findings,1):
             if not isinstance(finding,dict) or not isinstance(finding.get('statement'),str):continue
             item=dict(finding,id=ident+'F'+str(i))
             refs=item.get('evidence_refs',[])

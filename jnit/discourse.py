@@ -58,7 +58,16 @@ def extra_plan(ev):
     if k=="history":return [(ev["owner"],"history")]
     if k in ("discussion","horizon","explore"):
         # Only the first speaker is selected here. Replies depend on the actual outcome.
-        chain=[(J,"compare_roles"),(I,"compare_industries")] if k=="explore" else []
+        chain=[]
+        if k=="explore":
+            probes=ev.get("routing",{}).get("model_candidate",{}).get("probes",[])
+            for probe in probes:
+                role=probe["owner"]
+                chain.append((role,"compare_roles" if role==J else "compare_industries"))
+            if not chain:
+                # No informed decomposition. Preserve the user's request with a single owner.
+                role=ev.get("target") or (I if "horizon" in ev.get("intents",[]) else J)
+                if role in (J,I):chain.append((role,"compare_roles" if role==J else "compare_industries"))
         return chain+[(actor_order(k,ev)[0],"exchange")]
     return None
 
@@ -80,21 +89,30 @@ def respond_next(c,task,a):
     heard={v["role"] for v in c.artifacts if v.get("forum",{}).get("key")==key}
     remaining=[k for k in task["forum_roles"] if k not in heard]
     if not remaining:return
-    role=forum.get("invite") if forum.get("invite") in remaining else remaining[0]
+    invited=forum.get("invite") in remaining and bool(str(forum.get("ask") or "").strip())
+    if not invited and getattr(c,"mode","")=="dynamic" and not re.search(ALL,task["question"]):
+        return
+    role=forum.get("invite") if invited else remaining[0]
     reason=forum.get("ask") if role==forum.get('invite') else ""
     why=reason or {"horizon":"从长期技能迁移和业务场景回应前一判断","explore":"保留原方案，说明增选方向的试做办法"}.get(task["kind"],"检查上一条建议的依据和实际代价")
     nxt=make_task(c,a,role,task["question"],key,task["kind"],task["forum_roles"],task.get('event'),why)
     nxt.update(intents=task.get("intents",[]),focus=task.get("focus",""))
     # A concrete missing skill requested by another speaker can cause one bounded probe.
-    if reason and getattr(c,"mode","")=="dynamic":
-        peer_probe(c,nxt,reason)
+    if reason and getattr(c,"mode","")=="dynamic" and forum.get("probe"):
+        peer_probe(c,nxt,reason,forum["probe"])
     c.proposals.append(dict(origin=a["id"],status="入队",proposal=dict(intent="feedback_respond",target=role,question=why,reason=why,basis_refs=[a['id']])))
 
-def peer_probe(c,nxt,reason):
+def peer_probe(c,nxt,reason,assessment=None):
     role=nxt["role"]
-    if role not in (P,J,I) or not re.search("查|核|检索|确认|找|验证",reason):return
+    if role not in (P,J,I):return
+    if assessment is not None:
+        if not isinstance(assessment,dict) or assessment.get("access")!="now":return
+        if not all(isinstance(assessment.get(k),str) and assessment[k].strip() for k in ("source","effect")):return
+    elif not re.search("查|核|检索|确认|找|验证",reason):return
     if any(t.get("topic_key")==nxt.get("topic_key") and t.get("peer_probe") for t in c.tasks.values()):return
     words=re.findall(r"(?i)(?<![a-z0-9_])(?:sql\s*性能优化|sql|python|etl|rag|ndcg|redis|java|docker|pytest|excel|hive)(?![a-z0-9_])|幂等|接口测试|重排|退款|去重|召回率|数据清洗|自动化测试",reason)
+    if assessment:
+        words=[assessment["source"].strip()[:115]]
     if not words:return
     previous=[a for a in c.artifacts if a["role"]==role and (role==P or (not a.get("branch") if nxt["kind"]!="explore" else a.get("event")==nxt.get("event")))]
     if nxt.get("event") and any(a.get("event")==nxt["event"] and (a.get("search_trace") or a["intent"]=="feedback_verify_skill") for a in previous):return
@@ -110,6 +128,8 @@ def peer_probe(c,nxt,reason):
     if not nxt.get("event"):
         # Autonomous probes use the regular business executor, without a fake user event.
         probe.update(intent=op, question="请核查"+missing+"的原始依据。"+reason[:180])
+    if assessment:
+        probe.update(reason=assessment["effect"][:160],probe_value=assessment)
     c.tasks[ident]=probe
     nxt["depends_on"]=[ident]
 
@@ -229,6 +249,7 @@ def exchange(model,t,h):
     system=f"""你是群聊中的{k}。{brief} 用口语给用户两三句具体的中文建议，约65至120字。
 有前一位时只接住一个具体判断，用你自己的一项新证据推进。禁止复述上句或“我同意、前一位、刚才说”开场。个人只说可展示的项目动作，职业给一个岗位原句，行业只谈具体企业案例，学习只说如何验收、删减什么。不要编造争论，别复述任务，不要喊其他人名字或输出编号。只使用给定事实，建议与事实分开。
 每个岗位仅代表该样本，用“项目里”描述证据，避免“你有经验、你做过、你之前负责”。讨论职业潜力时只谈能力迁移，不预测市场前景。项目文件不证明个人实现。用户要求取舍时，直接说你选的方向和一条可核验理由。只在改变取舍时请其他人补查。避免重新分配工时，用单独一句说明预算。不能声称测试已运行或保证录用。
+交流可以只请对方回应，不强求查资料。只有可获得的新证据将改变判断时附 probe 对象，填 access 为 now、source 为新的具体取证对象、effect 为如何改变取舍，否则 probe 填 null。
 返回JSON {{"say":"对话","refs":["依据里的编号"],"pick":0,"invite":"可邀请中的一位","ask":"需要对方核实的具体取舍"}}。pick为方案序号，无明确倾向填null。只引用实际依据，优先自己的材料。"""
     value=workflow_ask(model,"forum."+k,system,data,dict(data,依据={kk:v[:1] for kk,v in prompt_refs.items()}))
     refs=list(dict.fromkeys(r for r in value.get("refs")or [] if isinstance(r,str) and r in evidence and r in usable))[:4]
@@ -271,6 +292,7 @@ def exchange(model,t,h):
     if type(pick)!=int or pick not in range(len(opts)):pick=None
     other=value.get("invite")
     f=dict(key=key,reply_to=prev,refs=refs,pick=pick,invite=other if other in rem else None,
+           probe=value.get("probe") if isinstance(value.get("probe"),dict) else {},
            ask=clean(value.get("ask"))[:112],topic=t["kind"],fresh=bool(value),fallback=not bool(value),budget_filtered=limited)
     linked=refs+([latest["findings"][0]["id"]] if latest and latest['findings'] and latest["findings"][0]['id'] in usable else [])
     return Reply(s,artifact=dict(status="done",forum=f,brief=s,message=s,

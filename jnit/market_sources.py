@@ -5,6 +5,7 @@ from datetime import date
 from urllib.parse import urlsplit
 from .site_search import _requests, allowed, canonical, domains, source_url, RULES, snippet, _terms
 from .model import mask_contacts
+from . import job_stage
 
 J_HOSTS=["jobs.bytedance.com","shixiseng.com","nowcoder.com"]
 I_HOSTS=["youzan.com","ccfa.org.cn","stats.gov.cn","zhaopin.com"]
@@ -65,10 +66,12 @@ def safe_words(value):
 
 def targets(brief,task):
     values=[t for t in ("数据分析","数据开发") if t in task]
-    if not values:
-        for raw in brief.get("targets",[])[:2]:
-            if isinstance(raw,str) and safe_words([raw]):
-                values.append(raw[:22])
+    for raw in brief.get("targets",[])[:2]:
+        if not isinstance(raw,str):continue
+        public=safe_words([raw])
+        if not public:continue
+        label=re.sub(r"(?:的|相关|应届生?|校招|校园招聘|招聘|岗位|职位|实习生?|全职|正职)+$",""," ".join(public))[:22]
+        if label and not any(label in v or v in label for v in values):values.append(label)
     return list(dict.fromkeys(values))[:2]
 
 
@@ -87,13 +90,17 @@ def build_queries(prefix,brief,task,scope,goals):
         result.append(dict(product="J02" if prefix=="J" else "I03",group=group,terms=terms,suffix="",
                            hosts=hosts,retry=retry,minimum=minimum,goal=goal,kind=kind))
     if prefix=="J":
-        default=J_HOSTS if "实习" in task else ["jobs.bytedance.com","job.chinatelecom.com.cn","liepin.com"]
-        stage=["实习生"] if "实习" in task else ["校招"] if "校招" in task else []
-        for n in range(3):
+        stages=job_stage.requested(task)
+        for n in range(2 if len(stages)>1 and len(goals)>1 else 3):
             for g in goals:
-                hosts=(scope[n::3] if scope else [default[n]])
-                alias={"数据开发":"数据仓库开发","数据分析":"商业分析"}.get(g,g)
-                add(g,[g]+stage+(["岗位职责"] if n==2 else []),hosts,[alias]+stage+["任职要求"],2,g)
+                for stage in stages:
+                    default=J_HOSTS if stage=="实习" else ["jobs.bytedance.com","job.chinatelecom.com.cn","liepin.com"]
+                    hosts=scope[n::3] if scope else [default[n]]
+                    if n==1 and len(stages)>1 and len(goals)>1:hosts=scope[1::3]+scope[2::3] if scope else default[1:]
+                    if not hosts:continue
+                    alias={"数据开发":"数据仓库开发","数据分析":"商业分析"}.get(g,g)
+                    add(g,[g]+(["岗位职责"] if n==2 else []),hosts,[alias,"任职要求"],2,g)
+                    result[-1]=job_stage.query(result[-1],stage,task)
     else:
         retail=bool(re.search("零售|门店|超市|商超",task))
         changed=bool(re.search("百强|不同范围|不同地区|大型连锁",task))
@@ -145,6 +152,8 @@ def quality_jd(title,body,url,goal):
         return "职责或要求不完整"
     aliases={"数据分析":"数据分析|数据科学|商业分析|经营分析|分析师|商业智能|data analyst",
              "数据开发":"数据开发|数仓|数据仓库|数据工程|数据平台|大数据研发|数据研发|大数据开发"}
+    if re.search("AI应用|大模型应用|智能体",goal,re.I):
+        aliases[goal]=r"AI.?应用|大模型|智能体|Agent|LLM|RAG|生成式AI"
     if goal and not re.search(aliases.get(goal,re.escape(goal)),name,re.I):return "方向不符"
     return ""
 
@@ -194,7 +203,9 @@ def acquire(model,prefix,brief,task,scope,goals,prior=None):
                 elif canonical(link) in seen:reason="重复链接"
                 elif prefix=="J":
                     reason=quality_jd(title,body,link,item["goal"])
-                    if not reason and "实习" in task and "实习" not in title+body[:380]:reason="非实习方向"
+                    stage=job_stage.label(title,body,link)
+                    if not reason and item.get("stage")=="实习" and stage!="实习":reason="非实习方向"
+                    if not reason and item.get("stage")=="正职" and stage=="实习":reason="非正职方向"
                 elif "stats.gov.cn" in link and ("/zs/tjwh/" in link or ".pdf" in link) and "网上零售额" in "".join(item["terms"]):reason="优先统计发布原页"
                 elif re.search(r"youzan\.com/search|/search[/?]|/list[/.?]",link):reason="聚合页"
                 elif (item["group"] in ("行业调查","统计原表","人才需求") and outdated(title,link,body,str(r.get("date") or r.get("published_at") or ""),task)):reason="超出时间范围"
@@ -214,11 +225,14 @@ def acquire(model,prefix,brief,task,scope,goals,prior=None):
                 if m:excerpt=raw[max(0,m.start()-760):m.start()+1040]
             chosen=source("",excerpt,title,link,str(r.get("date") or r.get("published_at") or ""),
                          category=item["kind"],goal=item["goal"],query_index=len(log),rank=rank)
+            if prefix=="J":chosen["stage"]=stage
             score=sum(3 if t in title else 1 if t in excerpt else 0 for t in terms)-rank/6
             if prefix=="J":
                 score+=2*bool(re.search("截止|投递时间",excerpt))+2*bool(re.search("天[/／]周|每周",excerpt))
                 score-=4*bool(re.search("已下线|已结束|停止招聘|已过期",excerpt))
             else:
+                if "招聘" in title and item["kind"]!="人才需求":
+                    score-=5
                 if item["kind"]=="行业调查":
                     score+=5*bool(re.search("样本|调查|百强|Top100|创新案例",title,re.I))
                     score+=8*bool(re.search("统计口径调整|同样本|案例脱颖而出",excerpt))
@@ -239,6 +253,44 @@ def acquire(model,prefix,brief,task,scope,goals,prior=None):
     return pages,trace
 
 
+def public_job_text(raw):
+    """Only public JobPosting markup on the same document. Don't mix multiple listings."""
+    import html,json
+    listings=[]
+    for block in re.findall(r"""(?is)<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",raw):
+        try:
+            doc=json.loads(block)
+        except (ValueError,RecursionError):continue
+        records=doc if isinstance(doc,list) else [doc]
+        if isinstance(doc,dict) and isinstance(doc.get("@graph"),list):records+=doc["@graph"]
+        for row in records:
+            if isinstance(row,dict) and (row.get("@type")=="JobPosting" or
+                    isinstance(row.get("@type"),list) and "JobPosting" in row["@type"]):
+                listings.append(row)
+    plain=lambda s:html.unescape(re.sub(r"<[^>]+>"," ",s))
+    text=plain(re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1>"," ",raw))
+    if len(listings)==1:
+        text+="\n"+"\n".join(plain(listings[0][k]) for k in
+            ("title","description","qualifications","responsibilities","skills","educationRequirements")
+            if isinstance(listings[0].get(k),str))
+        for k in ("qualifications","responsibilities","skills","educationRequirements","experienceRequirements"):
+            values=listings[0].get(k)
+            if isinstance(values,list):
+                text+="\n"+"\n".join(plain(v) for v in values if isinstance(v,str))
+    return text
+
+
+def original_link(url, location):
+    """One public HTTPS canonicalization on the original host only."""
+    from urllib.parse import urljoin
+    if not isinstance(location,str) or not location or "\\" in location:return
+    dest=urljoin(url,location)
+    parts=urlsplit(dest)
+    if (parts.scheme=="https" and parts.netloc.lower()==urlsplit(url).hostname
+            and dest!=url and not job_stage.listing(dest)):
+        return dest
+
+
 def verify_public(pages,trace):
     """Check the exact extract on an allowlisted original. HTTP 200 alone proves nothing."""
     import html,time,requests
@@ -248,12 +300,27 @@ def verify_public(pages,trace):
         event=dict(id=p["id"],verified=False,status="仅检索正文",seconds=0)
         url=p["url"]
         origin=urlsplit(url)
-        if origin.scheme not in ("http","https") or origin.hostname not in {
+        if (origin.scheme not in ("http","https") or origin.username is not None or origin.password is not None
+                or ":" in origin.netloc or origin.hostname not in {
             "jobs.bytedance.com","www.shixiseng.com","www.nowcoder.com","www.youzan.com",
-            "www.stats.gov.cn","www.ccfa.org.cn","ccfa.org.cn","www.zhaopin.com"}:return event
+            "talent.alibaba.com","vta.maker.haier.net","careers.tencent.com","join.qq.com",
+            "jobs.bilibili.com","www.liepin.com","m.liepin.com","wwq.ncss.cn","hdu.ncss.cn",
+            "job.chinatelecom.com.cn",
+            "www.stats.gov.cn","www.ccfa.org.cn","ccfa.org.cn","www.zhaopin.com","zhaopin.meituan.com"}):return event
         start=time.perf_counter()
         try:
-            with requests.get(url,timeout=(6,12),allow_redirects=False,stream=True) as res:
+            from contextlib import ExitStack
+            with ExitStack() as stack:
+                def fetch(link):
+                    return stack.enter_context(requests.get(link,timeout=(6,12),allow_redirects=False,stream=True))
+                res=fetch(url)
+                if res.status_code in (301,302,303,307,308):
+                    dest=original_link(url,getattr(res,"headers",{}).get("Location"))
+                    if dest:
+                        check_stop()
+                        event["redirect_status"]=res.status_code
+                        event["canonical_path"]=urlsplit(dest).path
+                        res=fetch(dest)
                 event['http_status']=res.status_code
                 if res.status_code!=200:
                     event["status"]="原站未核到正文，HTTP "+str(res.status_code)
@@ -264,17 +331,28 @@ def verify_public(pages,trace):
                     if len(data)>1200000 or time.perf_counter()-start>16:break
                 charset=res.encoding if res.encoding and res.encoding.lower() not in ("iso-8859-1","ascii") else "utf8"
                 text=data.decode(charset,errors="replace")
-                text=re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1>"," ",text)
-                text=html.unescape(re.sub(r"<[^>]+>","",text))
+                text=public_job_text(text)
+                event["entry_visible"]=bool(re.search(r"立即投递|申请职位|投递简历|立即申请|申请该职位|Apply now",text,re.I))
                 compact=lambda s:re.sub(r"\s+","",s)
                 proof=p.get("verify_quotes",[])
-                if "/position/" in url or "/jobs/detail/" in url or "/intern/" in url:
+                if not job_stage.listing(url) and (proof or any(k in origin.path for k in ("/position/", "/jobs/detail/", "/intern/","/jobdetail/"))):
                     closed=re.search(r"该职位已下线|该岗位已下线|职位已关闭|该职位已结束招聘|该职位已停止招聘",text)
                     if closed:
                         event.update(status="原站明确关闭",closed=closed[0])
                         return event
-                event["verified"]=bool(proof) and all(len(compact(q))>=6 and compact(q) in compact(text) for q in proof)
-                event["status"]="原站逐字核对成功" if event["verified"] else "仅检索正文，原站未匹配完整引文"
+                event["quote_matches"]=[len(compact(q))>=6 and compact(q) in compact(text) for q in proof]
+                event["verified"]=bool(proof) and all(event["quote_matches"])
+                if event["verified"]:
+                    # Only keep source-backed constraints. An excerpt is not the whole listing.
+                    from .job_audit import graduation,attendance,qualification,deadline
+                    fragments=p.get("text","").split("…")
+                    spans=[s for s in fragments if len(compact(s))>=6 and compact(s) in compact(text)]
+                    body="。".join(spans or proof)
+                    event["conditions"]=dict(cohort=graduation(body),degree=qualification(body)[0],
+                                             attendance=attendance(body)[1],
+                                             validity=deadline(body,date.today().isoformat())[0])
+                event["status"]=("原站逐字核对成功" if event["verified"] else
+                                 "仅部分引文与原页一致" if any(event["quote_matches"]) else "仅检索正文，原站未匹配完整引文")
         except (requests.RequestException,LookupError,ValueError) as exc:
             event["error"]=type(exc).__name__
             event["status"]="原站读取失败，仅检索正文"

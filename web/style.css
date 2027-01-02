@@ -2042,25 +2042,6 @@ body.workbench-open .context-panel {
   gap: 8px;
 }
 
-.budget-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-.budget-row select {
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: #ffffff;
-  color: var(--ink);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
 .budget-note {
   margin: 0;
   font-size: 12px;
@@ -2736,3 +2717,9 @@ body.context-open .context-backdrop {
 #stop svg,#send svg {display:none}
 #mode-label {max-width:122px}
 }
+
+.basis-row{padding:14px 0;border-bottom:1px solid #9085a135;overflow-wrap:anywhere;line-height:1.78}
+.basis-row strong{font-size:.88em;color:#655479}
+.basis-row p{margin:.35em 0}
+.basis-row blockquote{margin:.45em 0;padding:.3em .8em;border-left:3px solid #bcb0cf;color:#605766}
+.basis-row a{text-decoration:underline;text-underline-offset:3px}

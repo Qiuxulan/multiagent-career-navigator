@@ -58,6 +58,10 @@ def attach_declaration(reply, t):
     if (explicit or responding) and not re.match("待核实|若|如果|假设", statement):
         if t.get("cooperative"):
             statement=re.split(r"[。；\n]\s*(?=请|帮我|希望|麻烦|建议|之前|能否|能不能|你|哪些)",t["question"],maxsplit=1)[0][:360].strip().removeprefix("补充一下，")
+        original_quote=statement
+        if responding and t.get("reply_to"):
+            topic=t.get("subject") or t["reply_to"][:130]
+            statement=f"针对「{topic}」的回复（仅回复为自述）　"+statement
         line = ("本人说明　" if t.get("cooperative") else "用户自述（尚未独立验证）　") + statement
         src = t["id"] + "Self"
         art.setdefault("sources", []).append(
@@ -65,7 +69,7 @@ def attach_declaration(reply, t):
                 id=src,
                 kind="self_report",
                 title="用户授权共享的陈述",
-                text=statement,
+                text=original_quote,
                 path="用户陈述",
             )
         )
@@ -73,7 +77,7 @@ def attach_declaration(reply, t):
             0,
             dict(
                 statement=line,
-                quote=statement,
+                quote=original_quote,
                 evidence_refs=[src],
                 state="supported",
                 provenance="用户自述",

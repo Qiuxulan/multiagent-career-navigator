@@ -1,5 +1,5 @@
 import {renderIndependent} from './js/independent.js';
-import {dossier, attachment} from './js/dossier.js';
+import {dossier, attachment, stageNotice} from './js/dossier.js';
 /** Right-split Report Workbench, Personal Profile Dossier view, Learning Plan visuals, and offline HTML export. */
 import {
   CAREER_BUCKETS,
@@ -416,7 +416,7 @@ export function renderSectionHtml(section, options = {}) {
 import {feedbackMarkup} from "./js/room.js";
 export function renderOverviewHtml(report, { isExport = false } = {}) {
   if (!report) return '';
-  if (report.edition) {
+  if (report.formal || report.edition) {
     const html=dossier(report);
     return isExport ? html.replace(/ data-ref="[^"]*"/g,'') : html;
   }
@@ -535,8 +535,52 @@ export function createDeliveryController({
   let currentSection = null;
   let isOpen = false;
   let isFullscreen = false;
+  let returnFocus;
+  const chapters = panelEl.querySelector('#chapter-tools');
+  const select = panelEl.querySelector('#chapter-index');
+  const prev = panelEl.querySelector('#chapter-prev');
+  const next = panelEl.querySelector('#chapter-next');
+  let sheets = [];
+
+  function markChapter(index) {
+    select.selectedIndex = index;
+    prev.disabled = index <= 0;
+    next.disabled = index >= sheets.length - 1;
+  }
+
+  function goTo(index) {
+    const sheet = sheets[index];
+    if (!sheet) return;
+    pagesEl.scrollTop = index === 0 ? 0 : pagesEl.scrollTop +
+      sheet.getBoundingClientRect().top - pagesEl.getBoundingClientRect().top;
+    markChapter(index);
+  }
+
+  function prepareChapters() {
+    sheets = [...pagesEl.querySelectorAll('.dossier > .sheet')];
+    chapters.hidden = sheets.length < 2;
+    select.replaceChildren();
+    if (chapters.hidden) return;
+    sheets.forEach((sheet, i) => {
+      const title = sheet.querySelector('h2')?.textContent || '章节';
+      select.add(new Option((i+1)+' / '+sheets.length+'　'+title, String(i)));
+    });
+    markChapter(0);
+  }
+
+  prev.addEventListener('click', () => goTo(select.selectedIndex-1));
+  next.addEventListener('click', () => goTo(select.selectedIndex+1));
+  select.addEventListener('change', () => goTo(select.selectedIndex));
+  pagesEl.addEventListener('scroll', () => {
+    if (chapters.hidden) return;
+    const top = pagesEl.getBoundingClientRect().top + 6;
+    const last = pagesEl.scrollHeight - pagesEl.clientHeight - pagesEl.scrollTop < 2;
+    const index = last ? sheets.length-1 : sheets.findLastIndex(s => s.getBoundingClientRect().top <= top);
+    markChapter(Math.max(index,0));
+  }, {passive:true});
 
   function setOpenState(open) {
+    if (open && !isOpen) returnFocus = document.activeElement;
     isOpen = open;
     panelEl.hidden = !open;
     panelEl.setAttribute('aria-hidden', String(!open));
@@ -546,6 +590,7 @@ export function createDeliveryController({
       document.body.classList.remove('workbench-full');
       fullscreenBtn.setAttribute('aria-pressed', 'false');
       fullscreenBtn.textContent = '全屏';
+      returnFocus?.focus?.({preventScroll:true});
     }
   }
 
@@ -560,7 +605,7 @@ export function createDeliveryController({
     for (const sec of entries) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = sec ? sec.role : '概览';
+      btn.textContent = sec ? sec.role : stageNotice(currentReport) ? '阶段建议' : '综合报告';
       if (sec?.agent) btn.dataset.agent = sec.agent;
       btn.setAttribute('aria-pressed', String(sec === currentSection));
       btn.addEventListener('click', () => {
@@ -596,15 +641,19 @@ export function createDeliveryController({
     if(single)section=report.sections[0];
     currentReport = report || null;
     currentSection = section || null;
-    pagesEl.innerHTML = section
+    pagesEl.innerHTML = single && report.formal ? dossier(report) : section
       ? renderSectionHtml(section, { isExport: false })
       : renderOverviewHtml(report, { isExport: false });
     pagesEl.scrollTop = 0;
+    prepareChapters();
+    const draft = stageNotice(report);
+    saveReportBtn.textContent = draft ? '导出阶段建议' : '导出综合报告';
+    saveSectionBtn.textContent = single ? '导出独立报告' : '导出本页';
 
     saveSectionBtn.hidden = !section;
     saveReportBtn.hidden = !report||single;
-    titleEl.textContent = single ? section.title : report ? '求职准备建议书' : (section?.title || '本轮产物');
-    noteEl.textContent = single ? '独立任务 · '+section.role : report?.edition ? '' : report
+    titleEl.textContent = (draft ? '阶段建议 · 待核实' : '') || report?.formal?.title || (single ? section.title : report ? '求职准备建议书' : (section?.title || '本轮产物'));
+    noteEl.textContent = !chapters.hidden ? '' : single ? '独立任务 · '+section.role : report?.edition ? '' : report
       ? '导出独立 HTML 文件，断网可打开，可在浏览器直接打印为 PDF。'
       : '当前展示单轮产物，完整原文与本地依据可在左侧对话流展开。';
 
@@ -622,14 +671,14 @@ export function createDeliveryController({
     if (!all && !currentSection) return;
 
     const title = all
-      ? '职业发展综合报告'
+      ? (stageNotice(currentReport) ? '阶段建议' : '职业发展综合报告')
       : (currentSection.turns
           ? `${currentSection.role}-${currentSection.title}`
           : `${currentSection.title}-第${currentSection.turn}轮`);
 
-    const bodyHtml = all
+    const bodyHtml = all || (currentReport?.formal && currentReport.status==='single_completed')
       ? renderOverviewHtml(currentReport, { isExport: true }) +
-        (currentReport.edition ? '' : (currentReport.sections || []).map(s => renderSectionHtml(s, { isExport: true })).join(''))
+        (currentReport.formal || currentReport.edition ? '' : (currentReport.sections || []).map(s => renderSectionHtml(s, { isExport: true })).join(''))
       : renderSectionHtml(currentSection, { isExport: true });
 
     const subtitle = all
@@ -663,7 +712,7 @@ export function createDeliveryController({
     const sections = run?.report?.sections || [];
     const ready = sections.length > 0;
     openReportBtn.hidden = !ready;
-    openReportLabelEl.textContent = ready&&run.report.status==='single_completed'?'查看独立产物':ready && run.report.edition?.checks?.length ? '阶段建议' : '查看报告';
+    openReportLabelEl.textContent = ready&&run.report.status==='single_completed'?'查看独立产物':ready && stageNotice(run.report) ? '阶段建议' : '查看报告';
 
     if (!ready) {
       if (isOpen && currentReport) setOpenState(false);
@@ -672,7 +721,7 @@ export function createDeliveryController({
     }
 
     // If workbench is currently open showing the report, update it live with the newest snapshot
-    if (isOpen && currentReport && (currentReport.previous!==run.report.previous || currentReport.revision!==run.report.revision || !run.report.edition)) {
+    if (isOpen && currentReport && (currentReport.status!==run.report.status || currentReport.previous!==run.report.previous || currentReport.revision!==run.report.revision || !run.report.edition)) {
       const activeAgent = currentSection?.agent || null;
       const nextSection = activeAgent ? sections.find(s => s.agent === activeAgent) || null : null;
       show(run.report, nextSection);
@@ -685,10 +734,15 @@ export function createDeliveryController({
 
   function toggleFullscreen() {
     if (!isOpen) return;
+    const index = select.selectedIndex;
+    const sheet = sheets[index];
+    const offset = sheet ? (pagesEl.getBoundingClientRect().top-sheet.getBoundingClientRect().top) / sheet.offsetHeight : 0;
     isFullscreen = !isFullscreen;
     document.body.classList.toggle('workbench-full', isFullscreen);
     fullscreenBtn.setAttribute('aria-pressed', String(isFullscreen));
     fullscreenBtn.textContent = isFullscreen ? '分屏' : '全屏';
+    if (sheet) pagesEl.scrollTop += sheet.getBoundingClientRect().top -
+      pagesEl.getBoundingClientRect().top + Math.max(0,offset)*sheet.offsetHeight;
   }
 
   closeBtn.addEventListener('click', close);

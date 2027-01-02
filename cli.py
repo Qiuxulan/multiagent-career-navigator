@@ -13,7 +13,7 @@ def main():
     parser.add_argument("question", help="本次任务或问题")
     parser.add_argument("--role", choices=ROLES, help="只调用一个角色")
     parser.add_argument("--first-role", choices=ROLES, default="个人分析")
-    parser.add_argument("--max-turns", type=int, default=20)
+    parser.add_argument("--max-turns", type=int, help="仅在需要限制实验步数时指定")
     parser.add_argument("--output", type=Path, help="保存本次运行的 JSON 记录")
     parser.add_argument("--job-sites", default="", help="职业匹配只查这些域名，逗号分隔")
     parser.add_argument("--industry-sites", default="", help="行业分析只查这些域名，逗号分隔")
@@ -24,7 +24,7 @@ def main():
     parser.add_argument('--min-handoffs',type=int,default=0,help='群聊最低实际转交数')
     parser.add_argument("--strategy",choices=("dynamic","fixed"),default="dynamic",help="动态调度或固定轮询对照")
     args = parser.parse_args()
-    if args.max_turns < 1:
+    if args.max_turns is not None and args.max_turns < 1:
         parser.error("最大轮数应为正整数")
     try:
         from jnit.personal.materials import resources_from_message, names_from_message

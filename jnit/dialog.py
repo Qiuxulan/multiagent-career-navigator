@@ -93,6 +93,8 @@ def classify(text, target=""):
         return "eligibility","职业匹配"
     if re.search("我上传的|我的项目|项目材料",text) and re.search("简历|证明|核对|补查",text):
         return "lookup", "个人分析"
+    if re.search("均衡|平衡|分配|兼顾|各占|对半",text) and not re.search("分工|负责|独立|贡献|队友",text):
+        return ("time","学习规划") if time_summary(text) else ("preference","职业匹配")
     if OWN.search(text):
         if re.search("我(?:自己)?(?:做的|写的).{0,16}(?:吗|哪些|怎么|能否|能不能|什么|[？?])",text) and not re.search("都是我|全是我",text):
             return "question", target or "个人分析"
@@ -130,8 +132,10 @@ def classify(text, target=""):
         text,
     ):
         return "plan", "学习规划"
+    if re.search(r"行业|市场|趋势|前景|替代|取代|技术壁垒", text) and not time_summary(text):
+        return "question", target or "行业分析"
     for role, words in (
-        ("学习规划", r"学习|预算|时间|工时|课程|几周|第\s*[一二三四五六七八九十两\d]+\s*(?:个)?(?:周|星期)"),
+        ("学习规划", r"学习|预算|学习时间|工时|课程|几周|第\s*[一二三四五六七八九十两\d]+\s*(?:个)?(?:周|星期)"),
         ("行业分析", "行业|场景|增长|趋势"),
         ("个人分析", "个人|我做过|我会|简历|我的能力"),
     ):
@@ -245,9 +249,17 @@ class Room(Inbox):
                 raise ValueError("消息或收件人无效")
             self.validate_question(key,target)
             text = mask_contacts(text.strip())
+            from .study_time import time_reply,split_availability
+            original=text
+            if key=="time":
+                text=time_reply(text,self.items[key]["question"])
             if key == "time" and re.fullmatch(r"[\d.零一二三四五六七八九十两半]+\s*个?(?:小时|分钟|h)",text,re.I):
                 text = "每周" + text
             kind, owner = classify(text, target)
+            from .route_delta import commitment
+            selected_route=commitment(text,self.plan) if not key and not material_ids else None
+            if selected_route is not None and kind in ("direction","question","history","preference","eligibility"):
+                kind,owner="direction","学习规划"
             if key:
                 item=self.items[key]
                 if kind=="question" and not trial(text):
@@ -263,6 +275,9 @@ class Room(Inbox):
                             kind,owner="eligibility","职业匹配"
                 if not trial(text) and key != "time" and kind!="question":item.update(status="shared")
 
+            uncertain=split_availability(text) if not material_ids and not trial(text) else None
+            if uncertain and kind in ("time","question","plan","preference"):
+                kind,owner="question",target or "学习规划"
             if material_ids and kind != "direction":
                 kind, owner = ("repository" if repository else "ownership"), "个人分析"
             has_time = bool(time_summary(text)) and kind not in ("question","explore","history","horizon")
@@ -327,6 +342,8 @@ class Room(Inbox):
                 preserved=[],
                 key=key,
             )
+            if original!=text:ev["original_text"]=original
+            if uncertain and kind=="question":ev["uncertain_time"]=uncertain
             if intent_router is not None:
                 ev["intent_router"] = intent_router
             from .revisions import instruction,suppress

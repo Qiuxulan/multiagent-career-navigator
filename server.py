@@ -313,7 +313,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
             return jsonify(error="画像操作只支持默认工作台模式"), 422
         if policy not in (None,"fixed","staged","evidence","quality"):
             return jsonify(error="未知调度策略"),400
-        turns, parent_id = data.get("max_turns", 20), data.get("parent_id")
+        turns, parent_id = data.get("max_turns"), data.get("parent_id")
         materials=data.get('materials')
         if materials is not None and not isinstance(materials,str):return jsonify(error='资料位置格式错误'),400
         raw_resources=data.get('resources')
@@ -325,8 +325,8 @@ def create_app(model_factory=Model, *, archive_dir=None):
             return jsonify(error="请输入 1 至 6000 字的问题"), 400
         if role is not None and (not isinstance(role, str) or role not in ROLES):
             return jsonify(error="请选择有效角色"), 400
-        if type(turns) is not int or not 1 <= turns <= 40:
-            return jsonify(error="轮数应为 1 至 40 的整数"), 400
+        if turns is not None and (type(turns) is not int or turns < 1):
+            return jsonify(error="自定义实验轮数应为正整数"), 400
         if parent_id is not None and not isinstance(parent_id, str):
             return jsonify(error="讨论编号格式错误"), 400
         try:
@@ -570,8 +570,12 @@ def create_app(model_factory=Model, *, archive_dir=None):
                         if change["kind"]=="question" and not touched:
                             # The answer is a new chat event. Preserve the actual decision and its original gate status.
                             report["sections"]=deepcopy(old["report"]["sections"])
-                            report["decision_state"]=deepcopy(old["report"].get("decision_state",{}))
-                            report["status"]=old["report"].get("status",old["status"])
+                            if change.get("clarification"):
+                                report.setdefault("decision_state",{})["published"]=False
+                                report["status"]="needs_revision"
+                            else:
+                                report["decision_state"]=deepcopy(old["report"].get("decision_state",{}))
+                                report["status"]=old["report"].get("status",old["status"])
                         report["diff"]={s["role"]:("已复核或调整" if s["role"] in touched else "答疑，沿用原产物" if s["role"] in responding else "沿用") for s in report["sections"]}
                     if scoped and not incremental:
                         old_sections={s["role"]:s for s in old["report"]["sections"]}
@@ -657,7 +661,7 @@ def create_app(model_factory=Model, *, archive_dir=None):
 
     @app.get("/api/review-mode")
     def review_mode():
-        return jsonify(mode="dynamic",group_chat=True,version="coop-v9",single_tasks=["P01","L01","J01","I01"],review="on_demand")
+        return jsonify(mode="dynamic",group_chat=True,version="coop-v10",single_tasks=["P01","L01","J01","I01"],review="on_demand")
 
     @app.errorhandler(413)
     def too_large(error):

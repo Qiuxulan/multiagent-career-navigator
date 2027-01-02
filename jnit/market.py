@@ -10,7 +10,7 @@ from .agents import Reply
 
 PLAN="""你负责将用户问题拆为可搜索的任务，不回答问题。输出 JSON
 {"targets":["职业方向（去掉城市和实习后缀）"],"sector":"雇主行业","scene":"场景和岗位活动","hypothesis":"待核对的具体判断","search":[{"kind":"产品功能/行业调查/统计原表/人才需求","host":"官方域名","terms":["对象","操作"],"retry":["同义词"]}]}。
-最多两个目标，行业任务分别搜索原始功能、样本、数据与招聘变化。只用公开非个人关键词，禁止姓名、路径、帐号、链接。"""
+最多两个目标，不要因已识别一个职业而省去用户提到的另一方向。行业任务覆盖每个方向的争议，分别搜索原始产品功能、实际业务案例、行业调查与人才趋势报告，单个招聘页不能替代这些资料。只用公开非个人关键词，禁止姓名、路径、帐号、链接。"""
 
 def ask(model,stage,prompt,data):
     small={**data}
@@ -117,7 +117,7 @@ def career(model,task,pages,trace,goals,online,prior,delta):
             if not record["verified"] and p["url"] in receipts and not p.get("closure"):
                 p["closure"]=receipts[p["url"]]
                 p["verification"]="动态页面人工复核，岗位已下线"
-            job.update(closure=p.get("closure"),origin_pending=not record["verified"])
+            job.update(closure=p.get("closure"),origin_pending=not record["verified"],entry_visible=record.get("entry_visible",False))
             ja.decide(job,person,p["text"],when)
     ja.prioritize(jobs)
     matrix=ja.matrix(jobs)
@@ -140,16 +140,13 @@ def career(model,task,pages,trace,goals,online,prior,delta):
         same=sum((x["url"] or x["id"]) in old_by for x in jobs)
         changes.insert(0,f"按上版 {len(old)} 份原文单独重算用户条件。当前有 {same} 份同链接或同编号，新增 {len(jobs)-same} 份。")
     elig=sum(j["status"]=="可优先投" for j in jobs)
-    lead=f"核对 {len(jobs)} 个不同岗位，{elig} 个可优先投。"
     if jobs:
         first=jobs[0]
-        if first.get("direction") and len(counts)>1:
-            lead+="按本次样本的投递资格和待补条件，建议先了解"+first["direction"]+"。"
-            if not elig:lead+="暂没有确认可投的岗位，这一顺序只用于准备。"
-        if online and not trace.get("origin_verified"):lead+="本批均未在原站静态正文中同时核实职责和要求。"
-        lead+=("先看" if first["status"]!="仅参考" else "当前均有资格或时间冲突，参考样本为")+first["company"]+"的"+first["name"]+"。"
-        if first["checks"]:lead+="投递前"+first["checks"][0]+"。"
-    else:lead="当前未取得同时具备雇主、岗位职责和任职要求的详情。"
+        lead=("建议优先了解" if first["status"]=="可优先投" else "建议先对照")+first["company"]+"的"+first["name"]+"。"
+        if first["status"]=="仅参考":lead+="这份样本用于提炼作品目标，优先寻找符合当前条件的同类岗位。"
+        elif first["checks"]:lead+="准备投递时，先"+first["checks"][0]+"。"
+        if elig:lead+=f"共核对 {len(jobs)} 个岗位，{elig} 个可优先投。"
+    else:lead="建议补充目标雇主的招聘详情页，核对具体职责与投递条件。"
     advice=[]
     for m in matrix[:12]:
         name=m["name"]
@@ -231,8 +228,15 @@ def standalone(model,role,task,history):
     online=not docs and not re.search("不联网|不要联网|无需联网|仅用原文|不需要联网",text)
     brief={}
     if online:
-        if (prefix=="J" and not targets({},text)) or (prefix=="I" and not re.search("零售|门店|商超|超市",text)):
+        if (prefix=="J" and (not targets({},text) or (len(targets({},text))<2 and re.search("与|和|、|或者|对比|比较",text)))) or (prefix=="I" and not re.search("零售|门店|商超|超市",text)):
             brief=ask(model,"plan",PLAN,dict(目标=text[:1400],允许的公开来源=sorted(scope or DEFAULTS)))
+        if prefix=="I" and brief and not scope and not re.search("https?://",text):
+            specs=brief.get("search") or []
+            kinds={s.get("kind") for s in specs if isinstance(s,dict)}
+            if len(kinds)<2 or not kinds.intersection({"产品功能","行业调查","企业披露","统计原表"}):
+                revised=ask(model,"plan",PLAN+"当前只有单一性质材料，优先搜索不同来源的产品说明、真实使用案例、行业调研与相反证据。避免检索单个招聘职位。",
+                    dict(目标=text[:1400],已有来源类别=sorted(str(k) for k in kinds),允许的公开来源=sorted(DEFAULTS)))
+                if revised.get("search"):brief=revised
         goals=targets(brief,text) if prefix=="J" else []
         pages,trace=acquire(model,prefix,brief,text,scope,goals,prior)
     else:

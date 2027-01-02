@@ -29,9 +29,6 @@ export const LIMITS = {
   MAX_INBOX_TEXT: 400,
   MAX_HOSTS_PER_ROLE: 24,
   MAX_HOST_LEN: 180,
-  GROUP_MIN_TURNS: 1,
-  SINGLE_MIN_TURNS: 1,
-  MAX_TURNS: 40,
 };
 
 export const TERMINAL_STATUSES = new Set([

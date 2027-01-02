@@ -261,6 +261,10 @@ def publish(turn, ledger=None):
                                              artifact={"status":"partial","unresolved":["暂不采用本轮结论，需复核原记录。"]}))
 
     art=ledger or turn.get("artifact") or {}
+    if art.get("conversation") and not art.get("publication",{}).get("omitted") and not art.get("ownership_blocks"):
+        turn["chat_text"]=art["conversation"]
+        turn["message"]["summary"]=turn["chat_text"]
+        return
     if art.get("independent"):
         doc=art["independent"]
         turn["chat_text"]=(doc["lead"].rstrip("。")+"。"+doc["next"])[:410]
@@ -281,7 +285,7 @@ def publish(turn, ledger=None):
             text=plan_line(art["learning"],art.get("intent") in ("draft_path","feedback_redesign"))
         if text:
             text=re.sub(r"。{2,}","。",text.replace("方向路线","方向").replace("路线路线","路线"))
-            turn["chat_text"]=text[:420]
+            turn["chat_text"]=text
             turn["message"]["summary"]=text[:180]
         return
     from .group_voice import publish_line

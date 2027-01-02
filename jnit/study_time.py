@@ -33,6 +33,16 @@ def number(text):
 def duration(part, m):
     before, after = part[:m.start()], part[m.end():]
     unit = m['unit']
+    # A start date or contract length does not allocate study time.
+    if re.match(r"(?:之?内|后|左右|以后|之内|以内)?(?:就|最早|才能|可以|可|能|正式|开始|来|去|接受|的)*(?:到岗|入职|出勤|在岗|实习(?!准备|规划))",after):
+        return
+    # Retrospective experience and file vintages are not preparation windows.
+    if re.match(r"(?:的)?(?:文件夹|材料|资料|经历|作业|课程记录|项目记录|学习记录|项目经历|时间里我)",after):
+        return
+    if re.match(r"(?:里|以来|期间)?(?:我|本人|自己)?(?:曾经|之前|已经|主要|一共|总共|都|也|陆续|一直|分别)*(?:学了|做了|参加过|学过|接触过|完成了|积累了|做过|参与过|接触了|上过|参加了)",after):
+        return
+    if before.endswith("这") and unit in ("年","月","个月") and not re.search("接下来|未来|计划|准备|打算|希望|将要|安排|每周",part):
+        return
     if re.search(RANGE, before) or re.match(r"前|以前|以来|级|届|经验|工作经验|以上经验|的?(?:实习|工作|科研|开发)经[验历]", after):
         return
     if re.match(r"(?:以上|左右|的)?[^,。]{0,6}(?:经验|经历|工龄)", after):
@@ -58,6 +68,36 @@ def duration(part, m):
         return weeks
 
 
+def split_availability(text):
+    """A daily rate followed by a weekend exception is not two weekly rates."""
+    pairs=list(EFFORT.finditer(text))
+    for a,b in zip(pairs,pairs[1:]):
+        if a["freq"] not in ("每天","每日","日均","工作日") or b["freq"]!="周末":continue
+        if a["freq"]=="工作日" and not re.search("每天|每日|一天|各",a["gap"]):continue
+        if re.search(r"[。！？\n；]|之前|假设|改为|改成|只有周末",text[a.end():b.start()]):continue
+        if re.search("实习|上课|通勤|睡眠|上班|到岗",a["gap"]+b["gap"]):continue
+        if re.search("每|一天|各|共|总计|合计|加起来|一共|两天",b["gap"]):continue
+        if re.search(r"(每周|一周|周均).{0,10}?\d+\s*小时",text[b.end():]):continue
+        def hours(e):
+            n=number(e['n'])+.5*bool(e['half'] or e['tail'])
+            return n/60 if e["unit"].lower() in ("分钟","min") else n+number(e["minutes"])/60
+        work,weekend=hours(a),hours(b)
+        if 0<work<=24 and 0<weekend<=24:
+            return dict(total=work*5+weekend,daily=work*5+2*weekend,weekend=weekend)
+    return None
+
+
+def time_reply(text,question):
+    """Bare numbers have units only inside a matching clarification."""
+    m=re.fullmatch(r"("+NUM+r")\s*个?[。！!]?",text)
+    if not m:return text
+    if re.search("每周|一周|周均",question) and "小时" in question and not re.search("几周|多少周",question):
+        return f"每周{m[1]}小时"
+    if re.search("几周|多少周",question) and "小时" not in question:
+        return m[1]+"周"
+    return text
+
+
 def budget(goal, previous=None):
     previous = previous or {}
     values = {k: previous.get(k, default) for k, default in
@@ -76,6 +116,11 @@ def budget(goal, previous=None):
     # A compact pair such as 8周×6小时 denotes a weekly rate. A stated total does not.
     text = re.sub(rf"(?<!每)({NUM})\s*周[\s,×x*]*(?={NUM}\s*个?(?:小时|h\b))",
                   r"\1周,每周", text, flags=re.I)
+    # Normalize unambiguous weekend overrides. Do not turn an ambiguous
+    # weekend into a replacement weekly cap or a confirmed assumption.
+    if split_availability(text):
+        text=re.sub(r"(?:工作日)?(?:每天|每日|日均)[^。；！？\n]*?周末[^。；！？\n]*?(?:小时|分钟|钟头|hrs?|h\b)", "",text)
+    text=re.sub(r"(?<!工作日)(?<!周末)(每天|每日|日均)(?=[^。；！？\n]{1,30}周末)",r"工作日\1",text)
     split_week = {}
     for part in re.split(r"[。!?！？;；,，\n]", text):
         if not re.search("工作日|周末", part):

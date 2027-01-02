@@ -32,6 +32,12 @@ def upgrade(text):
         for m in ACTOR.finditer(s):
             before = s[: m.start()]
             after = s[m.end() :]
+            if re.match(r"^(?:了|的是|的)?(?:哪|什么|多少|哪些|何种)", after) and re.search(r"[?？]",after):
+                continue
+            # An unresolved distribution of work is not an affirmative claim about its author.
+            if (re.search(r"(?:哪些|哪一|哪几|哪部分|哪段)[^，。；]{0,12}(?:是|由)$",before)
+                    and re.search(r"分不清|无法区分|尚不清楚|不明确|不能确定|无法确认|尚未核实",after[:46])):
+                continue
             clause = re.split(r"[，,]|但是|然而|不过", before)[-1]
             if re.search(r"(?:指出|说明|写清|说清|写明|明确|标明|证明|核对|确认|标注|澄清|记录|提供)(?:其)?$",clause) and re.search(r"^(?:模块|部分|的模块|范围|的部分|内容)",after):
                 continue
@@ -190,6 +196,10 @@ def share(data, history):
     if info and history.get("调度指令",{}).get("cooperative"):
         data["归属与用途"] = RULES+" 参考资料仅作背景。只为判断能否跳过练习时先测，不必追加贡献审计。"
         from .context_budget import take
+        positions=history["协作状态"].get("positions",{})
+        if positions:
+            data["最近顾问判断"]={k:dict(版本=v["version"],观点=v["judgment"],依据=v["evidence"])
+                              for k,v in positions.items()}
         data["跨顾问能力索引"] = take((dict(能力=k,记录={role:ids[:2] for role,ids in row.items()})
                                      for k,row in info.items() if isinstance(row,dict)),720)
         return data

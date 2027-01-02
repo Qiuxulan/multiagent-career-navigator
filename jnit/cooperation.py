@@ -67,10 +67,50 @@ def restore_pending(c, box, tasks):
     c.completed_history=[dict(intent=t["intent"],question=t["question"],status=t["status"]) for t in tasks or [] if t["status"] in ("done","resolved","partial")]
     c.request_issues=[r for a in c.artifacts for r in a.get("request_issues",[])]
     records={e["id"]:e for e in box.receipts}
+    for a in c.artifacts:
+        if a.get("branch"):continue
+        for k,v in (a.get("planning_context") or {}).items():
+            if k in ("directions","location","career_stage","horizon","weekly_hours","hard_constraints","soft_preferences","priorities"):
+                c.context.setdefault(k,v)
+    from .decision_state import apply_budget
+    for ev in box.receipts:
+        if ev.get("retired_by") or ev.get("status")=="已被更新替代" or ev.get("kind")=="explore":continue
+        if ev.get("kind")=="eligibility":c.context["用户确认的岗位条件"]=ev["text"]
+        if ev.get("clarification") and ev.get("status")=="待确认":
+            c.__dict__.setdefault("clarifications_due",{})["time" if ev.get("uncertain_time") else "direction"]=ev["clarification"]
+        if ev.get("selected_route"):
+            c.context.pop("用户指定职业目标",None)
+            c.context["用户已选方向"]=ev["selected_route"]
+        if ev.get("career_choice"):
+            c.context.pop("用户已选方向",None)
+            c.context["用户指定职业目标"]=ev["career_choice"]
+        if ev.get("preference_recorded"):c.context["用户表达的职业偏好"]=ev["text"]
+        if ev.get("new_budget") and "time" in ev.get("intents",[]):
+            if ev.get("key")=="constraints" and "budget_text" not in ev:
+                from .intent_state import interpret
+                from .study_time import budget
+                recovered=interpret(ev,{},dict(kind="time",owner=L,intents=["time"],simulation=False))
+                if not recovered.get("budget_text"):
+                    c.context["用户确认的岗位条件"]=ev["text"]
+                    if not c.context.get("effective_budget"):apply_budget(c,budget(c.goal),"USER_GOAL")
+                    continue
+            apply_budget(c,ev["new_budget"],ev["id"])
+    # Resume a failed task or the last failed visible response, never replay completed work.
+    answers={a.get("task_id"):a["answer_check"] for a in c.artifacts if a.get("answer_check")}
+    last={t.get("answer_repair") for t in tasks or [] if t.get("answer_repair")}
     for old in tasks or []:
-        if old["status"] not in OPEN or old.get("issue") or old.get("peer_repair"):
+        answer=answers.get(old["id"],{})
+        unresolved=(answer.get("answered") is False and old["id"] not in last and
+                    records.get(old.get("event"),{}).get("status")=="待核实")
+        if (old["status"] not in OPEN and old["status"]!="failed" and not unresolved) or old.get("issue") or old.get("peer_repair"):
             continue
         t=deepcopy(old)
+        if unresolved:
+            from .dialog import short_id
+            t.update(id="D"+short_id(),answer_repair=old["id"],reason=answer["gap"],
+                     question=t.get("original_question") or answer["question"])
+            t.pop("artifact_id",None)
+        if old["status"]=="failed":t.pop("failure_count",None)
         if t.get("event") and t["event"] not in records:
             continue
         if t.get("event"):
@@ -96,6 +136,7 @@ class Collaboration(Agenda):
     def __init__(self,goal,mode="dynamic"):
         super().__init__(goal,0,"quality")
         self.mode=mode
+        self.experiment=""
         self.graph.cooperative=True
         self.has_personal_materials=True
         self.dirty=set()
@@ -106,11 +147,23 @@ class Collaboration(Agenda):
 
     def view(self):
         data=super().view()
+        from .negotiation import positions
+        from .influence import pending,outlook_context
+        data["industry_evidence"]=outlook_context(self)
+        data["positions"]=positions(self)
+        data["pending_impacts"]=pending(self)
+        data["experiment"]=self.experiment
+        data["planning_context"]=self.context
         data["decision_refs"]=[k for k in self.graph.nodes if live(self.graph,k)]
         return data
 
     def opening(self,role,*,has_materials=True):
         self.has_personal_materials=bool(has_materials)
+        from .study_time import budget
+        from .decision_state import apply_budget
+        original=budget(self.goal)
+        if original["confirmed"] and not self.context.get("effective_budget"):
+            apply_budget(self,original,"USER_GOAL")
         return super().opening(owner_for(self.goal,role,has_materials=has_materials) if self.mode=="dynamic" else P)
 
     def _personal_gate(self,proposal,origin):
@@ -157,6 +210,19 @@ class Collaboration(Agenda):
 
     def add(self,proposal,origin):
         proposal=self.normalize_request(proposal,origin)
+        if origin=="问题缺口" or origin.startswith("A"):
+            from .agenda_memory import repeated
+            prior=repeated(self,proposal)
+            if prior:
+                if prior["status"]=="pending":
+                    source=next((a for a in self.artifacts if a["id"]==origin),None)
+                    if source and source["role"]!=prior["role"] and not prior.get("feedback_return"):
+                        record=dict(artifact=origin,role=source["role"],question=str(proposal.get("question","")),
+                                    impact=str(proposal.get("reason","")))
+                        if record not in prior.setdefault("return_requests",[]):prior["return_requests"].append(record)
+                self.proposals.append(dict(origin=origin,proposal=deepcopy(proposal),turn=len(self.artifacts),
+                    status="合并" if prior["status"]=="pending" else "复用",task=prior["id"],reason="同一问题已有对应处理"))
+                return prior if prior["status"]=="pending" else None
         if not origin.startswith("A"):
             if isinstance(proposal,dict) and origin=="问题缺口":
                 verdict,info=self._personal_gate(proposal,origin)
@@ -213,6 +279,8 @@ class Collaboration(Agenda):
             request=dict(artifact=source_id,role=source["role"],question=proposal["question"],
                          impact=proposal["reason"])
             if request not in task["return_requests"]:task["return_requests"].append(request)
+        if proposal.get("goal_id") and any(q["id"]==proposal["goal_id"] for q in getattr(self,"goal_questions",[])):
+            task["goal_id"]=proposal["goal_id"]
         item.update(status="合并" if related else "入队",task=task["id"])
         return task
 
@@ -220,21 +288,35 @@ class Collaboration(Agenda):
         if task.get("returns_sent") or not task.get("return_requests"):
             return
         # A partial lookup returns its boundary as well, without waiting for the user.
-        if task["status"] not in ("done","partial","blocked"):
+        if task["status"] not in ("done","partial","blocked","resolved"):
             return
         for request in task["return_requests"]:
+            if request.get("already_used"):continue
             origin_art=next((a for a in self.artifacts if a["id"]==request["artifact"]),None)
             # Opening profile_overview hands personal facts downstream; downstream searches
             # do not rewrite local materials. Downstream roles ask verify_skill explicitly if needed.
             if request["role"]==P and origin_art and origin_art.get("intent")=="profile_overview":
                 continue
+            note=task.get("deferred")
+            if note:
+                request=dict(request,question=request["question"]+" 现有证据边界："+note["reason"]+
+                    "。重开条件："+note["reopen"]+"。可先："+note["alternative"])
             waiting=next((t for t in self.tasks.values() if t.get("feedback_return")
                           and t.get("request_artifact")==request["artifact"] and t["status"]=="pending"),None)
             if waiting:
                 waiting["basis_refs"]=list(dict.fromkeys(waiting["basis_refs"]+[artifact["id"]]))
-                waiting["question"]+=" 另一个协作问题也已返回："+request["question"][:220]
+                waiting["question"]+=" 另一个协作问题也已返回："+request["question"][:650]
                 continue
             action={P:"revise_profile",J:"revise_candidates",I:"verify_premise",L:"revise_path"}[request["role"]]
+            explicit=next((v for v in self.tasks.values() if v["status"]=="pending"
+                and v["intent"]==action and v.get("origin")==artifact["id"]
+                and not v.get("event") and not v.get("search_constraints")),None)
+            if explicit:
+                explicit.update(feedback_return=True,request_artifact=request["artifact"],returned_task=task["id"])
+                explicit["basis_refs"]=list(dict.fromkeys(explicit["basis_refs"]+[request["artifact"],artifact["id"]]))
+                explicit["question"]+=" 同时说明这次返回如何影响原问题："+request["question"]
+                explicit.pop("return_requests",None)
+                continue
             follow=Coordinator.add(self,dict(intent=action,
                 question="回应原协作请求并修订原判断。原问题："+request["question"]+
                          "。影响："+request["impact"]+"。仅使用返回的有效证据；未找到时保留边界，不要求用户补全普通缺口。",
@@ -246,11 +328,22 @@ class Collaboration(Agenda):
     def ingest(self,task,reply,number):
         if task.get("event") and task.get("intent")=="feedback_impact":
             reply.artifact["local_update"]=True
+        if task.get("pending_boundary"):
+            reply.artifact.setdefault("unresolved",[]).append(task["pending_boundary"])
         a=super().ingest(task,reply,number)
         a["cooperative"]=True
-        self.return_results(task,a)
+        if a.get("search_trace"):a["investigated"]=task["question"][:220]
+        if self.context.get("effective_budget"):
+            from .decision_state import apply_budget
+            apply_budget(self,self.context["effective_budget"],self.context["budget_event"])
+        from .agenda_memory import evidence_version
+        task["result_version"]=evidence_version(self)
+        from .negotiation import record
+        record(self,task,a)
+        if self.experiment!="no_callback":
+            self.return_results(task,a)
         from .council import visible_voice
-        a["speaker_text"]=visible_voice(self,a)[:360]
+        a["speaker_text"]=visible_voice(self,a)
         if a.get("problem_driven") and is_final_artifact(a):
             a["speaker"]="综合结论"
             a["speaker_text"]=a.get("message",a.get("brief",""))
@@ -270,7 +363,8 @@ class Collaboration(Agenda):
         if a["intent"]=="feedback_respond":
             # Never present unsupported material as a live personal claim.
             if not any(live(self.graph,f["id"]) for f in a["findings"]) and any(f.get("quarantined") for f in a["findings"]):
-                a["speaker_text"]="保留项目经历，暂不把团队成果归到个人名下。"
+                a["speaker_text"]="关于“"+task["question"]+"”，本次回答涉及未核实的个人贡献，已暂缓采用。"
+                a["verdict"]="待核实"
         if a["intent"]=="feedback_revise_profile":
             declaration=next((f for f in a["findings"] if f.get("provenance")=="用户自述"),None)
             if declaration:
@@ -304,7 +398,7 @@ class Collaboration(Agenda):
         request=next((p["proposal"] for p in self.proposals if p.get("origin")==a["id"] and p["status"]=="入队"
                       and SCENARIOS.get(p["proposal"].get("intent"),[a["role"]])[0]!=a["role"]),None)
         if request and not task.get("event") and not task.get("issue"):
-            a["speaker_text"]+=" @"+SCENARIOS[request["intent"]][0]+" "+request["question"][:112]
+            a["speaker_text"]+=" @"+SCENARIOS[request["intent"]][0]+" "+request["question"]
         self.observe_conflicts()
         # Receipts carry no independent position. Only substantive exchanges advance the counter.
         receipt=a["intent"] in ("feedback_confirm","feedback_boundary") and not task.get("addressed")
@@ -356,6 +450,7 @@ class Collaboration(Agenda):
         return
 
     def review_goal(self,model):
+        if getattr(self,"clarifications_due",None):return False
         from .problem_loop import review_goal
         return review_goal(self,model)
 
@@ -398,7 +493,7 @@ class Collaboration(Agenda):
 
     def choose(self,model):
         options=self.ready()
-        if self.mode == "dynamic" and options and not any(
+        if self.experiment!="no_interim" and options and not any(
                 t.get("event") or t.get("issue") or t.get("finalize_approved")
                 or t.get("addressed") or t["status"]=="retry_wait" for t in options):
             # Work can be continuously replenished by peer replies. Check uncovered
@@ -409,10 +504,18 @@ class Collaboration(Agenda):
                 review_goal(self, model, interim=True)
                 self._next_review = count + (4 if getattr(self,"goal_questions",[]) else 3)
                 options = self.ready()
+        if options and self.experiment!="no_callback":
+            from .decision_gate import decisions
+            if decisions(self,model,options):
+                self.review_signature=None
+                options=self.ready()
         if not options:
             self.review_goal(model)
             options=self.ready()
         if not options:return
+        from .agenda_memory import bundle_revisions
+        from .negotiation import fold_comparisons
+        options=fold_comparisons(self,bundle_revisions(self,options))
         def score(t):
             if t.get("addressed"):return 0
             if t.get("event") and t.get("op")!="impact":return 1
@@ -438,13 +541,41 @@ class Collaboration(Agenda):
         reason=t["reason"]
         waiting = max((len(self.artifacts)-v["ready_at"] for v in options), default=0)
         aged = self.mode=="dynamic" and score(t)>=4 and waiting>=3
-        if aged:
+        use_arbiter=(self.mode=="dynamic" and score(t)>=4 and len(options)>1
+                     and getattr(model,"delivery_enabled",False) and not getattr(model,"select_ready_task",None))
+        if aged and not use_arbiter:
             pool=[v for v in options if len(self.artifacts)-v["ready_at"]==waiting]
             t=pool[0]
             method="waiting"
             reason=f"这一问题已等待 {waiting} 次交付。" + t["reason"]
         selector=getattr(model,"select_ready_task",None)
-        if not aged and self.mode=="dynamic" and selector and score(t)>=4 and len(options)>1:
+        if use_arbiter:
+            from .negotiation import arbitrate
+            pool=[v for v in options if score(v)>=4]
+            t,reason,method=arbitrate(self,model,pool)
+            if t is None:
+                from .problem_loop import review_goal
+                self.arbiter_review=dict(action=method,reason=reason[:260])
+                self.review_signature=None
+                try:
+                    review_goal(self,model,interim=True)
+                finally:
+                    self.arbiter_review=None
+                options=self.ready()
+                if not options:
+                    self.review_goal(model)
+                    options=self.ready()
+                if not options:return
+                for item in options:item.setdefault("ready_at",len(self.artifacts))
+                available=[v["id"] for v in options]
+                pool=options
+                if min(map(score,options))<4 or len(options)==1:
+                    t=min(options,key=score)
+                    reason=t["reason"]
+                    method="goal_recheck"
+                else:
+                    t,reason,method=arbitrate(self,model,pool,reviewed=True)
+        elif not aged and self.mode=="dynamic" and selector and score(t)>=4 and len(options)>1:
             # Preserve user, retry and issue precedence. Let the model rank ready work.
             pool=[t]+[v for v in options if v is not t and score(v)>=4]
             t,reason,method=selector(model,self,pool)
@@ -467,19 +598,28 @@ class Collaboration(Agenda):
             reason="依据已完成的问题和仍有效的判断回应用户目标"
         self.decisions.append(dict(selected=t["id"],role=t.get("executor",t["role"]),available=available,
             candidates=[o["id"]for o in pool],trigger=t["trigger"],reason=reason,question=t["question"],
+            consideration=[dict(id=v["id"],role=v["role"],action=v["intent"],age=len(self.artifacts)-v["ready_at"],
+                                reason="已选" if v is t else "候选未选" if v in pool else "受优先级或依赖约束") for v in options],
             method=method,priority=score(t),basis_refs=t["basis_refs"][:],origin=t["origin"]))
         return t
 
     def completion_gaps(self,handoffs):
         _,final=current(self)
-        gaps=[]
+        gaps=list(getattr(self,"clarifications_due",{}).values())
         if any(r["status"]=="open" for r in self.request_issues):gaps.append("仍有协作请求未修复或未说明处理依据")
         if any(t["status"] in OPEN|{"failed","blocked"} for t in self.tasks.values()):
             gaps.append("还有未闭环的协作或恢复任务")
+        gaps.extend(item["gap"] for item in getattr(self,"answer_checks",{}).values() if not item["answered"])
         if self.graph.pending():gaps.append("关键证据冲突尚未处理")
         if not final or not any(live(self.graph,f["id"]) for f in final.get("findings",[])):
             gaps.append("缺少回应用户问题的有据结论")
         if self.dirty:gaps.append("新增信息尚未纳入结论")
+        selected=self.context.get("用户已选方向")
+        if selected:
+            from .negotiation import comparison
+            active=comparison(self.artifacts,{k for k in self.graph.nodes if live(self.graph,k)})
+            if active.get("主线")!=selected or active.get("比较稿"):
+                gaps.append("尚未按用户最新选择完成排期："+selected)
         review=getattr(self,"goal_review",{})
         if not review.get("ready"):
             gaps.extend(review.get("gaps") or ["用户问题的完成情况尚未核查"])
@@ -487,12 +627,16 @@ class Collaboration(Agenda):
 
     def export(self,handoffs):
         data=super().export(handoffs)
+        from .negotiation import positions
+        from .influence import pending
+        data["board"]=dict(pending_impacts=pending(self),blocked_repeats=getattr(self,"stalled",[]),positions=positions(self),questions=getattr(self,"goal_questions",[]),
+                            history=[dict(artifact=a["id"],**a["exchange_record"]) for a in self.artifacts if "exchange_record" in a])
         tasks={t["id"]:t for t in data["tasks"]}
         for entry in data["decisions"]:
             action=tasks[entry["selected"]]
             entry.update(result=action.get("artifact_id"),outcome=action["status"],
                          executor=action.get("executor",action["role"]))
-        data.update(strategy=self.mode,engine="coop-v10",request_issues=deepcopy(self.request_issues),goal_review=deepcopy(getattr(self,"goal_review",{})),
+        data.update(decision_log=deepcopy(getattr(self,"decision_log",[])),answer_checks=getattr(self,"answer_checks",{}),experiment=self.experiment,strategy=self.mode,engine="coop-v10",request_issues=deepcopy(self.request_issues),goal_review=deepcopy(getattr(self,"goal_review",{})),
                     goal_reviews=deepcopy(getattr(self,"goal_reviews",[])),discussion_turns=self.group_no)
         return data
 

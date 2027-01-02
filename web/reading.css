@@ -111,7 +111,6 @@ body:not(.developer) #reading-content section {padding:20px 0}
 body:not(.developer) #reading-content section+section {border-top:1px solid var(--line)}
 body:not(.developer) .composer {padding-block:14px}
 body:not(.developer) .context-panel .budget-card {gap:12px}
-body:not(.developer) #delivery-pages .dossier .sheet {margin-bottom:3.3em;padding-top:2em}
 @media(max-width:680px){
   body:not(.developer).context-open .context-panel{padding-inline:18px}
   body:not(.developer) #context-toggle {font-size:12px;padding:6px 8px}
@@ -119,22 +118,10 @@ body:not(.developer) #delivery-pages .dossier .sheet {margin-bottom:3.3em;paddin
   body:not(.developer) .context-panel .context-card {margin-bottom:14px}
 }
 
-#delivery-pages .dossier {box-sizing:border-box;padding:clamp(4px,1vw,18px)}
-#delivery-pages .dossier .sheet {border:0;border-top:1px solid #e8dfe5;border-radius:0;overflow:visible}
-#delivery-pages .dossier .sheet:first-of-type {border:none;padding-top:0}
-#delivery-pages .dossier h3 {margin:1.8em 0 .8em}
-#delivery-pages .dossier p {margin:0 0 1em;line-height:1.9}
-#delivery-pages .dossier table {margin:1.4em 0 2em}
-#delivery-pages .dossier td {padding:.82em .6em;overflow-wrap:anywhere}
 @media(min-width:1120px) and (max-width:1440px) {
   body.workbench-open:not(.workbench-full) .workspace {margin-right:48vw}
   body.workbench-open:not(.workbench-full) .workbench {width:48vw}
 }
-@media(max-width:620px){
-  .dossier h2 {font-size:1.35em!important}
-  #delivery-pages .dossier td,#delivery-pages .dossier th {padding:.65em .3em}
-}
-
 .solo-divider {margin:12px 10px 5px;color:#827486;font-size:12px;font-weight:550}
 #messages .ask-group {margin:2px 0 6px 36px;max-width:43em;line-height:1.85;color:#594c60;font-size:15px;overflow-wrap:anywhere}
 .ask-group strong {font-size:13px;font-weight:600}

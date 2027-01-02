@@ -10,6 +10,7 @@
   <script type="module" src="/assets/app.js"></script>
   <link rel="stylesheet" href="/assets/reading.css">
   <link rel="stylesheet" href="/assets/profile.css">
+  <link rel="stylesheet" href="/assets/reader.css">
 </head>
 <body>
   <div class="app-ribbon" aria-hidden="true"></div>
@@ -353,18 +354,7 @@
           </div>
 
           <div class="context-card budget-card">
-            <div class="budget-row">
-              <label for="max-turns">后台执行步数上限</label>
-              <select id="max-turns">
-                <option value="3">3 步</option><option value="6">6 步</option><option value="12">12 步</option>
-                <option value="16">16 步</option>
-                <option value="20" selected>20 步</option>
-                <option value="25">25 步</option>
-                <option value="30">30 步</option>
-                <option value="40">40 步</option>
-              </select>
-            </div>
-            <p class="budget-note" id="budget-note">按交付进度结束。同一顾问连续处理的步骤合并为一轮。达到上限后，可在原对话中继续。</p>
+            <p class="budget-note" id="budget-note">根据问题解答和交付进度自主结束。你可以随时停止讨论。</p>
           </div>
 
           <div class="stats-grid dev-only" id="stats" hidden>
@@ -400,8 +390,13 @@
           </div>
         </header>
         <nav class="workbench-tabs" id="delivery-tabs" aria-label="切换产物板块"></nav>
-        <div class="workbench-body folio" id="delivery-pages"></div>
+        <div class="workbench-body folio" id="delivery-pages" role="region" aria-label="报告正文" tabindex="0"></div>
         <footer class="workbench-footer">
+          <nav id="chapter-tools" aria-label="报告章节" hidden>
+            <button type="button" aria-label="上一节" id="chapter-prev">‹</button>
+            <select aria-label="跳转到章节" id="chapter-index"></select>
+            <button type="button" aria-label="下一节" id="chapter-next">›</button>
+          </nav>
           <small id="delivery-note"></small>
           <button type="button" class="btn-secondary" id="save-section">导出本页 HTML</button>
           <button type="button" class="btn-primary" id="save-report">导出综合报告 HTML</button>

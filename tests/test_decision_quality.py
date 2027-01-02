@@ -95,7 +95,8 @@ class DecisionQuality(TestCase):
             task["feedback_return"]=protect
             value=dict(ready=True,checks=[dict(id="Q1",question="方向",status="answered",basis_refs=["A1"])],
                        defer=[dict(id=task["id"],reason="已给出排序依据，逐周安排可后续再问")])
-            with patch("jnit.problem_loop.workflow_ask",return_value=value):
+            c.artifacts[0]["findings"]=[dict(id="A1F1",statement="已比较职责与方向")]
+            with patch("jnit.problem_loop.live",return_value=True), patch("jnit.problem_loop.workflow_ask",return_value=value):
                 review_goal(c,None,interim=True)
             self.assertEqual(task["status"],"pending" if protect else "replaced")
             self.assertEqual(c.goal_review["ready"],not protect)

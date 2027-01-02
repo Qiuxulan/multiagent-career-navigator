@@ -49,6 +49,7 @@ def deadline(text,when):
 
 def graduation(text):
     """Keep the operator and both endpoints. A date window applies to graduation only."""
+    text=re.sub(r"毕业(?:日期|时间)?[为在：: ]*((?:20\d\d年\d{1,2}月)\s*[-—~至到]\s*(?:20\d\d年\d{1,2}月))",r"\1毕业",text)
     window = re.search(r"(20\d\d)年\s*(\d{1,2})月\s*[-—~至到]\s*(20\d\d)年\s*(\d{1,2})月.{0,8}毕业",text)
     years = re.search(r"(?<!\d)((?:20)?[23]\d)\s*(?:届?\s*(?:至|到|[-~—、/或])\s*((?:20)?[23]\d)\s*)?届(?:及?(?:以后|之后|以上|以前|之前)|起)?",text)
     month = re.search(r"(20\d\d)年\s*(\d{1,2})月(?:份)?(预计)?毕业",text)
@@ -117,6 +118,7 @@ def skill_type(q,name,kind=""):
     chunks=re.split(r'[，,；;。\n]',q)
     clauses=[c for c in chunks if name.lower() in c.lower()]
     part=next((c for c in clauses if re.search("优先|加分|必须|掌握|熟悉|至少|或|任一",c)),clauses[0] if clauses else q)
+    if re.search("非必需|非必须|不强制|可选|optional|非硬性",part,re.I):return "可选"
     if re.search("优先|加分|更佳|最好|preferred|plus",part,re.I):return "优先"
     # Match an operator only to its own operands. Nested database products
     # are alternatives, but SQL itself can still be mandatory.
@@ -177,7 +179,14 @@ def page_key(page):
 def shortlist(pages,goals,count,old=()):
     preferred={x['url'] for x in old}
     out=[];seen=set();by=Counter()
-    for p in sorted(pages,key=lambda p:p['url'] not in preferred):
+    from .job_stage import listing
+    ordered=sorted((p for p in pages if not listing(p.get("url",""))),key=lambda p:p['url'] not in preferred)
+    # Give both types of vacancy a first look before sampling a second of one type.
+    first={}
+    for p in ordered:
+        if p.get("stage") in ("正职","实习"):
+            first.setdefault((p["goal"],p["stage"]),p)
+    for p in list(first.values())+ordered:
         if page_key(p) in seen or by[p['goal']]>=count:continue
         out.append(p);by[p['goal']]+=1;seen.add(page_key(p))
     return out
@@ -209,7 +218,7 @@ def extract(p,raw):
     grad=graduation(body)
     key=page_key(p)[1]
     return dict(id=p["id"],company=company,name=name,city=field("city") or "未注明",
-            batch=field("batch") or ("实习" if "实习" in context else "未注明"),direction=p["goal"] or name,
+            stage=p.get("stage",""),batch=field("batch") or p.get("stage") or "未注明",direction=p["goal"] or name,
             code="" if key==p["fingerprint"] else key,edu=edu,level=level,days=days,attendance=dq,
             cohort=grad.get("label") or grad.get("window",""),graduation=grad,duty=duty,require=need,extra=recover(body,raw.get("extra")) or "",
             skills=extract_skills(body,raw.get("skills")),refs=[p["id"]],url=p["url"])
@@ -236,6 +245,7 @@ def decide(job,person,body,when):
     elif job.get("origin_pending"):
         checks.append("待原站确认，搜索正文仅供参考")
     if state in ("已过期","已结束","尚未开始"):hard.append(state)
+    if job.get("entry_visible") is False:checks.append("原站未核到当前申请入口")
     if state=="日期未知":checks.append("核实截止日与申请入口")
     if job['level'] and person["level"] and job["level"]>person['level']:hard.append("学历不符，需要"+job["edu"])
     elif job['level'] and not person['level']:checks.append("核对学历")

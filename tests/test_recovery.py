@@ -108,6 +108,24 @@ class BudgetTests(unittest.TestCase):
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_default_session_can_finish_beyond_legacy_limits(self):
+        def replay(**kwargs):
+            co = Mock(graph=None, tasks={}, context={}, failures=[], stop_reason='')
+            agenda = [dict(id=str(i), role="个人分析", question=str(i), intent="verify_skill",
+                           reason="检验剩余问题") for i in range(43)]
+            co.choose.side_effect = agenda + [None, None]
+            co.ingest.side_effect = lambda task, reply, number: reply.artifact
+            co.completion_gaps.return_value = []
+            co.replenish.return_value = True
+            co.export.return_value = dict(failures=[])
+            with patch('jnit.scheduler.Coordinator', return_value=co), \
+                    patch('jnit.scheduler.invoke', side_effect=lambda *a, **kw: answer()), \
+                    patch('jnit.scheduler.assemble', return_value={}):
+                return run(model_stub(), '多项独立核查', personal=Mock(), **kwargs)
+        result = replay()
+        self.assertEqual((len(result["turns"]), result["status"]), (43, "completed"))
+        self.assertEqual(len(replay(max_turns=3)["turns"]), 3)
+
     def replay(self, permanent):
         order=[]
         class Planner:

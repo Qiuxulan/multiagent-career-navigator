@@ -26,7 +26,9 @@ def priority(row):
     draft=bool(re.search("大纲|syllabus|初期|计划书|草稿",row["path"],re.I))
     document=PurePosixPath(name).suffix in (".md",".txt",".pdf",".docx",".rst")
     weight=0 if document and re.search("简历|resume|实验报告|论文|report|readme",name,re.I) else 1 if re.search("总结|实验|ipynb",name,re.I) else 2
-    return draft,weight,len(PurePosixPath(row["path"]).parts),row["path"]
+    template=bool(re.search(r"模板|模版|template|任务书|教学大纲|课件|lecture",name,re.I))
+    evidence=bool(re.search(r"实验报告|项目总结|复盘|简历|resume|[_-]report\b|评测结果",name,re.I))
+    return draft or template,not evidence,weight,len(PurePosixPath(row["path"]).parts),row["path"]
 
 
 def representatives(files,limit):
@@ -54,11 +56,34 @@ def representatives(files,limit):
     return [row for part in zip_longest(*grouped) for row in part if row][:limit]
 
 
+def sample_size(limits, files):
+    # Retain enough contiguous text for a quote even on broad, mixed folders.
+    # A flat folder of individual source files is not a set of independent projects.
+    directories={unit(f) for f in files if "/" in str(f.get("_overview_path") or f.get("relative_path") or f["path"]).replace("\\","/")}
+    breadth=max(limits.source_limit,min(len(directories),limits.overview_units))
+    return min(breadth,24,max(1,limits.evidence_chars//360))
+
+
 def excerpts(index,limits,names,trace):
     files=representatives(index.files,len(index.files))
     lookup={r["id"]:(r,idx) for r,idx in index.entries if idx}
     selected=[];seen=set();budget=limits.evidence_chars
-    count=min(limits.source_limit,24)
+    all_units={unit(f) for f in index.files if public_candidate(f) and not f.get("reference_only")}
+    count=min(len(all_units),sample_size(limits,files))
+    # Fill missed units after unreadable or over-budget files.
+    opened=set()
+    for f in files:
+        if f.get("revision"):opened.add(unit(f))
+    if len(opened)<count and hasattr(index,"open_related"):
+        missing=min(limits.deep_files,count-len(opened))
+        fallback=[]
+        for f in files:
+            key=unit(f)
+            if key not in opened and not f.get("failed") and f["size"]<=limits.batch_mb*1_000_000:
+                fallback.append(f)
+                opened.add(key)
+                if len(fallback)>=missing:break
+        if fallback:trace.setdefault("opened",[]).extend(index.open_related(fallback))
     # Technical content anchors avoid navigation/title-only openings without a career lexicon.
     terms=["摘要","abstract","实验","方法","实现","课程","项目简介","功能","结果","学习","overview","installation","仓库","repositories"]
     for f in files:
@@ -78,8 +103,7 @@ def excerpts(index,limits,names,trace):
         if not candidates:continue
         piece=max(candidates,key=lambda p:p[0])[1]
         selected.append(piece);seen.add(key);budget-=len(piece["text"])
-    all_units={unit(f) for f in index.files if public_candidate(f) and not f.get("reference_only")}
-    trace["overview_coverage"]=dict(discovered=len(index.files),units=len(all_units),covered=len(seen),
+    trace["overview_coverage"]=dict(discovered=len(index.files),units=len(all_units),covered=len(seen),sample_limit=count,excerpt_chars=limits.evidence_chars-budget,
         evidence_files=[p.get("display_path",p["path"]) for p in selected],
         uncovered=[dict(material_id=k[0],path=k[1]) for k in sorted(all_units-seen,key=str)],
         parsed=sum(bool(f.get("revision")) for f in index.files))

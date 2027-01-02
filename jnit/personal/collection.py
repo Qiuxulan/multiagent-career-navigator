@@ -110,6 +110,7 @@ class MaterialCollection:
 
     def expand(self, queries, *, overview=False, limit=None, supplemental=False):
         """One shared budget across all attachments. Probe text only when explicitly focusing."""
+        requested_limit = limit
         limit = limit or (self.limits.overview_files if overview else self.limits.deep_files)
         remaining = self.limits.total_mb * 1_000_000 - self.stats['read_bytes'] - self.probe_bytes
         budget = min(self.limits.batch_mb * 1_000_000, remaining)
@@ -149,8 +150,23 @@ class MaterialCollection:
                 self.focus_paths = prior
             files = [f for f in (scoped or files) if not f['revision']]
         if overview:
-            from .overview import representatives
+            from .overview import representatives, sample_size, unit
             files=representatives(files,len(files))
+            if requested_limit is None:
+                breadth=sample_size(self.limits,files)
+                limit=max(limit,breadth)
+                # Large slides must not consume the batch before smaller reports are seen.
+                small=[f for f in files if f["size"]<=budget//max(1,breadth)]
+                if breadth>self.limits.overview_files and small:
+                    keys={unit(f) for f in small}
+                    first=set()
+                    def tier(f):
+                        k=unit(f)
+                        if k in first:return 2
+                        if k in keys and f["size"]>budget//breadth:return 2
+                        first.add(k)
+                        return 0 if k in keys else 1
+                    files.sort(key=tier)
         else:
             files.sort(key=rank)
         if not overview and words and not named:

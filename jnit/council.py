@@ -220,6 +220,13 @@ def synthesize(model,history):
 让用户先看到推荐及原因，再给下一步行动。只在 evidence_refs 写内部编号。
 返回 JSON {"findings":[{"statement":"一项回答或有边界的建议，最多100字","evidence_refs":["输入中支持该项的真实判断编号"],"dimension":"conclusion/action/condition"}],"limitations":["影响使用的具体边界"]}。
 最多六项，每项只包含所引依据支持的内容。只引用输入已有编号，不把条件、偏好当作事实证明。"""
+    from .negotiation import comparison,COMPARISON_POLICY
+    current=comparison(state["artifacts"],facts)
+    changes=[a["impact"] for a in state["artifacts"] if not a.get("branch") and a.get("impact")
+             and all(a["impact"].get(k) in facts for k in ("prior","incoming"))
+             and any(f.get("id") in facts for f in a.get("findings",[]))]
+    data.update(当前准备方案=current,已核对的取舍=changes[-3:])
+    prompt+=COMPARISON_POLICY+"本期执行主线按最新有效排期，暂选不等于终身职业结论。"
     value=workflow_ask(model,"discussion.summary",prompt,data,data)
     findings=[]
     for row in value.get("findings",[])[:6] if isinstance(value,dict) and isinstance(value.get("findings"),list) else []:
@@ -232,7 +239,7 @@ def synthesize(model,history):
     limitations=[str(v)[:250] for v in limitations[:4]] if isinstance(limitations,list) else []
     text="\n".join(f["statement"] for f in findings) or "已有材料不足以形成有据结论，保留已完成的核查结果。"
     return Reply(answer=text,artifact=dict(status="done" if findings else "partial",brief=text[:220],
-        message=text,problem_driven=True,findings=findings,caveats=limitations,
+        message=text,problem_driven=True,findings=findings,comparison=current,caveats=limitations,
         contributors=list(dict.fromkeys(owners[r] for f in findings for r in f["evidence_refs"])),
         delivery_type="conditional" if limitations else "answer"))
 

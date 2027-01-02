@@ -74,7 +74,8 @@ class ProblemLoopTests(TestCase):
 
     def test_goal_review_can_finish_without_learning_plan(self):
         c=self.source()
-        with patch("jnit.problem_loop.workflow_ask",return_value=dict(ready=True,reason="已回答职责问题",checks=[dict(id="Q1",question="职责问题",status="answered",basis_refs=["A1"])],tasks=[])):
+        c.artifacts[0]["findings"]=[dict(id="A1F1",statement="已比较职责与方向")]
+        with patch("jnit.problem_loop.live",return_value=True), patch("jnit.problem_loop.workflow_ask",return_value=dict(ready=True,reason="已回答职责问题",checks=[dict(id="Q1",question="职责问题",status="answered",basis_refs=["A1"])],tasks=[])):
             c.review_goal(None)
         self.assertTrue(c.goal_review["ready"])
         self.assertEqual([t["intent"] for t in c.tasks.values()],["finalize_recommendation"])
@@ -207,7 +208,8 @@ class ProblemLoopTests(TestCase):
     def test_new_information_invalidates_queued_final(self):
         c=self.source()
         dto=dict(ready=True,checks=[dict(id="Q1",question="职责问题",status="answered",basis_refs=["A1"])],tasks=[])
-        with patch("jnit.problem_loop.workflow_ask",return_value=dto):c.review_goal(None)
+        c.artifacts[0]["findings"]=[dict(id="A1F1",statement="已比较职责与方向")]
+        with patch("jnit.problem_loop.live",return_value=True), patch("jnit.problem_loop.workflow_ask",return_value=dto):c.review_goal(None)
         final=next(iter(c.tasks.values()))
         c.context["location"]="新的地域约束"
         c.ready()

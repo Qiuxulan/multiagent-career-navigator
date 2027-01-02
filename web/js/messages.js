@@ -1,4 +1,5 @@
 /** Chat message stream renderer with in-place turn reconciliation, evidence drawers, and revision clarity. */
+import {stageNotice} from './dossier.js';
 import {transcript} from './thread.js';
 import {
   INTENT_LABELS,
@@ -260,6 +261,7 @@ function buildCoordinationDrawer(turn) {
   } else {
     summary.textContent = '协作与调度依据';
   }
+  summary.textContent='协作与调整 · '+summary.textContent.replace(/^协作与转交 · /,'');
   drawer.append(summary);
 
   if (hasDispatch) {
@@ -393,7 +395,11 @@ function buildDevDrawer(turn) {
     parts.push(`${prettyNumber(tok)} Token`);
     parts.push(`${prettyNumber(sec)} s`);
   }
-  summary.textContent = parts.join(' · ');
+  const cost=turn.metrics;
+  const calls=[cost?.actor,cost?.dispatch].filter(Boolean);
+  const tokens=calls.reduce((s,c)=>s+(c.input||0)+(c.output||0),0);
+  const seconds=calls.reduce((s,c)=>s+(c.seconds||0),0);
+  summary.textContent = calls.length?'运行明细 · '+tokens.toLocaleString()+' Token · '+seconds.toFixed(1)+' 秒 · 原始 JSON':parts.join(' · ');
 
   const pre = document.createElement('pre');
   debug.addEventListener('toggle', () => {
@@ -473,7 +479,7 @@ function renderAdvisorNode(turn, key, { onOpenTurnMessage }) {
   const body = document.createElement('div');
   body.className = 'message-body';
   if (m?.summary) {
-    body.innerHTML = `<p>${esc(turn.chat_text || m.summary)}</p>`;
+    body.innerHTML = (turn.chat_text || m.summary).replace(/\*\*/g, '').split(/\n+/).filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('');
   } else {
     body.innerHTML = markdown(turn.answer || '');
   }
@@ -577,12 +583,29 @@ function renderAdvisorNode(turn, key, { onOpenTurnMessage }) {
     const detail = document.createElement('details');
     detail.className = 'turn-drawer turn-detail';
     const sum = document.createElement('summary');
-    sum.textContent = turn.personal?.trace
-      ? '展开完整分析与本地材料依据'
-      : turn.artifact?.search_trace
-        ? '展开完整分析与网页检索依据'
-        : '展开完整分析与原始记录';
+    sum.textContent = '依据与边界 · 查看来源与完整分析';
     detail.append(sum);
+    for (const f of turn.artifact?.findings || []) {
+      if(!f.statement) continue;
+      const item=document.createElement('div');
+      item.className='basis-row';
+      const state=f.quarantined?'暂缓采用':f.provenance || ({supported:'原文支持',assumed:'分析判断',tentative:'待核实',superseded:'已修订'}[f.state]||'待核实');
+      const src=turn.artifact?.sources?.find(s=>(f.evidence_refs||[]).includes(s.id));
+      const head=document.createElement('strong');
+      head.textContent=[state,src?.kind,src?.date?.slice(0,10)].filter(Boolean).join(' · ');
+      const line=document.createElement('p');
+      line.textContent=f.statement;
+      item.append(head,line);
+      if(f.quote && f.quote!==f.statement){
+        const q=document.createElement('blockquote');q.textContent=f.quote;item.append(q);
+      }
+      const href=safeUrl(src?.url);
+      if(href){
+        const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+        a.textContent=src.title||'查看原文';item.append(a);
+      }
+      detail.append(item);
+    }
 
     if (turn.answer) {
       const fullBody = document.createElement('div');
@@ -728,10 +751,11 @@ export function createMessagesController({
     const desc = document.createElement('small');
     desc.textContent = RUN_STATUS_DETAILS[run.status] || '';
     if (run.report?.edition){
-      el.hidden=!run.report.edition.changed&&!run.report.edition.checks?.length;
+      const notice=stageNotice(run.report);
+      el.hidden=!notice&&!run.report.edition.changed&&!run.report.edition.checks?.length;
       const x=run.report.edition;
-      title.textContent=x.checks.length?'阶段建议':x.changed?'V'+run.report.revision+' · '+(x.history.at(-1)?.change||'已更新'):'';
-      desc.textContent=x.checks.length?x.checks.join('。'):'';
+      title.textContent=notice||x.checks.length?'阶段建议':x.changed?'V'+run.report.revision+' · '+(x.history.at(-1)?.change||'已更新'):'';
+      desc.textContent=notice || (x.checks.length?x.checks.join('。'):'');
     }
     copy.append(title, desc);
     el.append(copy);
@@ -741,7 +765,7 @@ export function createMessagesController({
       btn.type = 'button';
       btn.id = 'final-delivery';
       btn.className = 'final-delivery-btn';
-      btn.textContent = run.report?.edition ? '查看报告 ↗' : `打开成果工作台 · ${sectionCount} 份顾问产物 →`;
+      btn.textContent = stageNotice(run.report) ? '查看阶段建议 ↗' : run.report?.edition ? '查看报告 ↗' : `打开成果工作台 · ${sectionCount} 份顾问产物 →`;
       btn.addEventListener('click', () => onOpenReport?.(run.report));
       el.append(btn);
     }

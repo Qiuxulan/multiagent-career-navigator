@@ -4,7 +4,78 @@ function link(v){
   const href=safeUrl(v.link||v.url);
   return href?'<a href="'+E(href)+'" rel="noopener noreferrer" target="_blank">'+E(v.title||new URL(href).hostname)+'</a>':E(v.title);
 }
-const style='<style>'+".dossier{font:15px/1.78 system-ui,\"Microsoft YaHei\",sans-serif;max-width:46em;margin:auto;color:#383444;overflow-wrap:anywhere;background:transparent}\n.dossier .sheet{margin:0 0 2.7em;padding:1.4em 0 0;border-top:1px solid #eadfe9}\n.dossier .sheet:first-of-type{border-top:none;padding-top:0}\n.dossier h2,.dossier h3,.dossier p{margin:0 0 .85em;line-height:1.65}\n.dossier h2{font-size:1.58em;letter-spacing:.02em;font-weight:660}\n.dossier h3{font-size:1.07em;font-weight:650;margin-top:1.55em}\n.dossier .lead{font-size:1.12em;line-height:1.84}.dossier .sheet:first-of-type h2{font-size:1.82em}.dossier .sheet:first-of-type p{line-height:1.94}.dossier .sheet:nth-of-type(2) p{line-height:1.85}.dossier .sheet:first-of-type h3{margin-top:2em}\n.dossier .eyebrow,.dossier .annotation,.dossier .source{font-size:.88em;color:#695c72}\n.dossier .eyebrow{letter-spacing:.1em;margin:0 0 .55em;color:#925173}\n.dossier table{width:100%;font-size:.93em;line-height:1.6;border-collapse:collapse;margin:1em 0;table-layout:fixed}\n.dossier td,.dossier th{padding:.7em .5em;text-align:left;vertical-align:top;border-bottom:1px solid #e7dfe6}\n.dossier th{background:#faf4f8;color:#64495d}\n.dossier .quote{margin:1em 0 1.4em;border-left:2px solid #d4acc5;padding-left:1em}\n.dossier .source{margin:1.45em 0;line-height:1.76;scroll-margin-top:2em}.dossier .source:target{background:#fcf0f5}\n.dossier a{color:#865375;text-decoration:underline;text-underline-offset:3px}\n.dossier sup a{font-size:12px;text-decoration:none;padding:0 2px}\n.paper:has(.dossier) .export-cover,.paper:has(.dossier) .export-ribbon{display:none}\n.paper:has(.dossier){background:white;margin:auto;padding:3em 6%}\n@media(max-width:540px){.dossier{font-size:14px}.dossier table{font-size:13px}.dossier td,.dossier th{padding:.55em .3em}.dossier .sheet{margin-bottom:1.6em}}\n@media print{@page{size:A4;margin:17mm 18mm 19mm;@bottom-right{content:counter(page) \" / \" counter(pages);font-size:9pt}}\nbody.paper:has(.dossier),.paper:has(.dossier) .folio,.paper:has(.dossier) .export-content{background:white;padding:0;margin:0;box-shadow:none;max-width:none;border:0}\n.dossier{font-size:10.5pt;max-width:none}.dossier .sheet{break-before:page;margin:0;border:0;padding:0}.dossier .sheet:first-of-type{break-before:auto}.dossier tr,.dossier .source,.dossier p{break-inside:avoid}.dossier h3{break-after:avoid}.dossier thead{display:table-header-group}.dossier a{color:inherit}}"+'</style>';
+// The offline document uses the same typography and budget layout as the reader.
+const style=`<style>
+.dossier{
+  --ink:#222a3c;--muted:#58657b;--rule:#dfe5ef;--accent:#424ec5;--tint:#f0f3ff;
+  font:15px/1.85 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  max-width:50rem;margin:auto;color:var(--ink);overflow-wrap:anywhere;container-type:inline-size
+}
+.dossier .sheet{background:transparent;border:0;border-radius:0;overflow:visible;margin:0;padding:0}
+.dossier .sheet+.sheet{border-top:1px solid var(--rule);margin-top:36px;padding-top:32px}
+.dossier h2,.dossier h3,.dossier p{color:inherit;line-height:inherit;margin:0 0 .85em}
+.dossier h2{font-size:1.55em;font-weight:700;line-height:1.42;letter-spacing:.01em}
+.dossier h3{margin:1.5em 0 .5em;font-size:1.09em;line-height:1.6;font-weight:650}
+.dossier .lead{font-size:1.07em;background:none;padding:0;border:0}
+.dossier .annotation,.dossier .source{font-size:.89em;color:var(--muted);line-height:1.7}
+.dossier .eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 .7em;color:var(--accent);font-size:12px;font-weight:650;letter-spacing:.035em}
+.dossier .eyebrow span{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+.dossier table{width:100%;min-width:0;font-size:.93em;line-height:1.6;border-collapse:collapse;margin:1em 0;table-layout:fixed}
+.dossier td,.dossier th{padding:.85em .6em;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule);overflow-wrap:anywhere;white-space:normal}
+.dossier th{background:#f3f5fa;color:#46546b}
+.dossier .quote{margin:1em 0 1.4em;border-left:2px solid var(--accent);padding-left:1em}
+.dossier .source{margin:1em 0;scroll-margin-top:1em}.dossier .source:target{background:var(--tint)}
+.dossier a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.dossier sup a{font-size:12px;text-decoration:none;padding:0 2px}
+.dossier .action-entry{border-top:1px solid var(--rule);margin:1em 0;padding:.9em 0 0}
+.dossier .action-entry p{margin:.45em 0}.dossier .action-entry h3{margin:.2em 0}
+.dossier .action-meta{font-size:.92em;color:var(--muted);font-weight:600}
+.dossier .budget-summary{font-variant-numeric:tabular-nums;margin:18px 0 14px;line-height:1.5}
+.dossier .budget-summary strong{font-size:1.25em;color:var(--ink)}
+.dossier .allocation{display:flex;height:7px;overflow:hidden;border-radius:3px;background:#e9edf5;margin:10px 0}
+.dossier .allocation i{background:#535cdc}.dossier .allocation i+i{background:#22877e}
+.dossier .budget-key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted)}
+.dossier .budget-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;background:#535cdc;border-radius:2px}
+.dossier .budget-key span+span:before{background:#22877e}
+.dossier .work-grid{font-variant-numeric:tabular-nums;font-size:14px}
+.dossier .work-grid :is(th,td){text-align:right;vertical-align:middle;padding:11px 6px}
+.dossier .work-grid :is(th,td):first-child{width:36%;text-align:left;padding-left:10px}
+.dossier .work-grid :is(th,td):last-child{width:16%;padding-right:10px;font-weight:650;color:var(--accent)}
+.dossier .work-grid td small{display:block;font-size:.85em}
+.dossier .work-grid tfoot td{border-top:1px solid var(--rule);background:#f7f9fc;font-weight:600}
+.dossier .work-grid caption{text-align:left;color:var(--muted);font-size:13px;margin-bottom:8px}
+.dossier .stage-notice{border-left:3px solid #b6751c;padding:10px 14px;background:#fff7e7;color:#744510;margin-bottom:24px;font-size:14px}
+@media screen{
+  @container (max-width: 550px){
+    .dossier .sheet{font-size:14px}
+    .dossier .sheet h2{font-size:1.33em}
+    .dossier table{font-size:13px}
+    .dossier :is(td,th){padding:.5em .3em}
+    .dossier .work-grid,.dossier .work-grid :is(tbody,tfoot,caption){display:block}
+    .dossier .work-grid thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    .dossier .work-grid tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);padding:12px 0;row-gap:8px}
+    .dossier .work-grid tr td:nth-child(n){padding:0;width:auto;border:0;text-align:left;font-size:13px}
+    .dossier .work-grid tr td:first-child{grid-column:1/4;font-weight:600;font-size:14px}
+    .dossier .work-grid tr td:last-child{grid-row:1;grid-column:4;text-align:right;font-size:14px}
+    .dossier .work-grid [data-label]:before{display:block;content:attr(data-label);font-size:12px;color:var(--muted)}
+    .dossier .work-grid tfoot tr{background:#f7f9fc;padding:10px}
+  }
+}
+.paper:has(.dossier) .export-cover,.paper:has(.dossier) .export-ribbon{display:none}
+body.paper:has(.dossier){background:#f4f6fa;margin:0;padding:clamp(12px,3vw,32px)}
+.paper:has(.dossier) .folio{max-width:900px;margin:auto;background:white}
+.paper:has(.dossier) .export-content{padding:clamp(16px,5vw,54px)}
+@media print{
+ @page{size:A4;margin:17mm 18mm 19mm;@bottom-right{content:counter(page) " / " counter(pages);font-size:9pt}}
+ body.paper:has(.dossier),.paper:has(.dossier) .folio,.paper:has(.dossier) .export-content{background:white;padding:0;margin:0;box-shadow:none;max-width:none;border:0}
+ .dossier{font-size:10.5pt;max-width:none;container-type:normal}
+ .dossier .sheet+.sheet{break-before:page;margin:0;border:0;padding:0}
+ .dossier .action-entry,.dossier tr,.dossier .source,.dossier p{break-inside:avoid}
+ .dossier .action-entry p{line-height:1.45}.dossier .sheet .source{margin:.45em 0;font-size:.87em}
+ .dossier h3{break-after:avoid}.dossier thead{display:table-header-group}.dossier a{color:inherit}
+ .dossier .work-grid{font-size:9pt}.dossier .allocation{print-color-adjust:exact}
+}
+</style>`;
 const title=s=>'<h3>'+E(s)+'</h3>';
 const para=(s,c='')=>s?'<p class="'+c+'">'+s+'</p>':'';
 const sheet=(meta,h,s)=>'<section class="sheet">'+para(E(meta),'eyebrow')+'<h2>'+E(h)+'</h2>'+s+'</section>';
@@ -49,15 +120,87 @@ export function attachment(section){
   }
   return wrapper(sheet(x.date+'　/　'+x.choice,section.role+' · '+section.title,body||para('本次尚未取得可核对的独立材料。')));
 }
+function entryHtml(block){
+  const job=block.position;
+  if(!job)return '<h3>'+E(block.title)+'</h3>'+para(E(block.body));
+  const meta=[job.stage,job.city,job.cohort,job.status].filter(x=>x && x!=='未注明').map(E).join('　·　');
+  return '<div class="action-entry"><h3>'+link(job)+'</h3>'+para(meta,'action-meta')+
+    para(E(block.body))+(job.check?para('投递核对　'+E(job.check),'annotation'):'')+'</div>';
+}
+function workHtml(work){
+  if(!work?.tasks?.length)return '';
+  const total=work.net+work.buffer;
+  const available=Math.round(Number(work.limit)*60);
+  const scale=Math.max(1,total,available);
+  const labels=['学习','实现','测试','整理'];
+  const sums=labels.map((_,i)=>work.tasks.reduce((sum,t)=>sum+t.minutes[i],0));
+  function time(n){
+    if(!n)return '—';
+    const h=Math.floor(n/60), m=n%60;
+    if(!m)return h+'h';
+    return (h?h+'h ':'')+m+'分';
+  }
+  function row(name,values){
+    return '<tr><td>'+E(name)+'</td>'+values.map((v,i)=>
+      '<td data-label="'+labels[i]+'">'+time(v)+'</td>').join('')+
+      '<td>'+time(values.reduce((a,b)=>a+b,0))+'</td></tr>';
+  }
+  const balance=available-total;
+  return title(work.project)+
+    '<div class="budget-summary"><strong>'+minutes(total)+'</strong> / 可用 '+minutes(available)+
+    '<div class="allocation" aria-hidden="true"><i style="width:'+100*work.net/scale+'%"></i>'+
+    '<i style="width:'+100*work.buffer/scale+'%"></i></div>'+
+    '<div class="budget-key"><span>任务 '+minutes(work.net)+'</span><span>缓冲 '+minutes(work.buffer)+'</span>'+
+    (balance?'<b>'+(balance>0?'剩余 ':'超出 ')+minutes(Math.abs(balance))+'</b>':'')+'</div></div>'+
+    (balance<0?para('建议先缩减范围，再安排超出预算的任务。','annotation'):'')+
+    '<table class="work-grid"><caption>任务工时明细 · h 表示小时，缓冲单独计算</caption><thead><tr>'+
+    ['实践任务',...labels,'合计'].map(v=>'<th scope="col">'+v+'</th>').join('')+'</tr></thead>'+
+    '<tbody>'+work.tasks.map(t=>row(t.name,t.minutes)).join('')+'</tbody><tfoot>'+row('任务小计',sums)+'</tfoot></table>'+
+    (sums.reduce((a,b)=>a+b,0)!==work.net?para('任务小计与计划记录的净工时不一致，请核对原始估时。','stage-notice'):'')+
+    para('课程选读计入学习，项目练习计入实现。','annotation');
+}
+function guideHtml(materials){
+  if(!materials?.length)return '';
+  return materials.map(r=>{
+    const time=Number.isFinite(r.minutes) ? (r.minutes?
+      (r.project?'练习与项目实现共 ':'选读与学习共 ')+minutes(r.minutes):'备选延伸'):'';
+    const info=[r.kind,r.focus,time].filter(Boolean).map(E).join('　·　');
+    const path=r.entry && r.entry!==r.focus?para('学习入口　'+E(r.entry),'annotation'):'';
+    return '<div class="action-entry"><h3>'+link(r)+'</h3>'+para(info,'action-meta')+
+      (r.intro?para(E(r.intro)):'')+(r.taskName?para('对应实践　'+E(r.taskName),'annotation'):'')+path+para(E(r.method))+'</div>';
+  }).join('');
+}
+export function stageNotice(report){
+  if(!report || report.formal?.pages?.length)return '';
+  const unchanged=report.comparison?.before && report.comparison.before===report.comparison.after;
+  if(unchanged && (report.edition?.checks?.length || report.decision_state?.published===false))
+    return '本次追问未形成新的结论。下方沿用上版建议，最新要求仍待核实。';
+  if(report.status==='turn_limit')return '本次讨论达到执行限制，新增信息可能尚未纳入结论。下方仅展示阶段结果。';
+  if(report.status==='needs_revision'||report.decision_state?.published===false || report.edition?.checks?.length)
+    return '仍有问题待核实，下方为阶段结果。';
+  return '';
+}
 export function dossier(report){
+  if(report.formal?.pages?.length){
+    const {title:heading,pages,sources=[]}=report.formal;
+    const sections=pages.map((p,i)=>{
+      const blocks=p.sections.map(entryHtml).join('')+workHtml(p.practice)+guideHtml(p.resources);
+      const refs=i===pages.length-1 && sources.length ? '<h3>主要参考依据</h3>'+sources.map(v=>'<div class="source">'+link(v)+' '+E(v.date||'')+'</div>').join(''):'';
+      return '<section class="sheet"><div class="eyebrow">JNIT · '+E(heading)+'<span>'+(i+1)+' / '+pages.length+'</span></div><h2>'+E(p.title)+'</h2>'+blocks+refs+'</section>';
+    });
+    return wrapper(sections.join(''));
+  }
   if(report.edition?.problemDriven){
     const x=report.edition;
-    let body=(x.checks.length?para(E(x.checks.join('。')),'annotation'):'');
+    const draft=stageNotice(report);
+    let body=x.checks?.length?'<details><summary>查看待核实事项</summary>'+
+      [...new Set(x.checks)].map(s=>para(E(s),'annotation')).join('')+'</details>':'';
+    if(draft)body=para(E(draft),'stage-notice')+body;
     body+=(x.conclusions||[]).map(r=>para(E(r.text))).join('');
     const linked=new Set((x.conclusions||[]).flatMap(r=>r.refs||[]));
     const evidence=x.sources.filter(r=>linked.has(r.id));
     body+=title('本轮证据与范围')+(evidence.length?evidence.map(r=>para(link(r)+'<br>'+E(r.quote||r.text))).join(''):para('详细依据可在各顾问产物中查看。'));
-    let output=sheet(x.issued||'','本次讨论结论',body);
+    let output=sheet(x.issued||'',draft?'阶段性建议':'本次讨论结论',body);
     if(x.plan?.valid)output+=sheet('阶段安排','实践与验收',practice(x.plan,x.resources||[]));
     return wrapper(output);
   }

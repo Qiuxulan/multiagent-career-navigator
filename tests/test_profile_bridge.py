@@ -20,7 +20,7 @@ class BridgeModel(FixtureModel):
             tasks=[]
             for intent,question in (("check_requirements","比较两类岗位要求"),("draft_path","按已知周期形成阶段方案")):
                 if intent not in done:tasks.append(dict(intent=intent,question=question,reason="回应测试中的比较和规划目标",basis_refs=["USER_GOAL"],trigger="blocking_gap"))
-            return dict(ready=not tasks,tasks=tasks,reason="必要比较与规划已办理",checks=[dict(id="Q1",question="岗位比较与阶段安排",status="open" if tasks else "answered",basis_refs=["USER_GOAL"])])
+            return dict(ready=not tasks,tasks=tasks,reason="必要比较与规划已办理",checks=[dict(id="Q1",question="岗位比较与阶段安排",status="open" if tasks else "answered",basis_refs=[a["id"] for a in data["results"] if a["findings"]])])
         if stage == "discussion.summary":
             return dict(findings=[dict(statement="保留已核实的岗位与学习安排",evidence_refs=list(data["facts"])[-3:])],limitations=[])
         if stage == "solo.rewrite":
@@ -366,7 +366,7 @@ class ProfileBridgeTests(unittest.TestCase):
         group = self.submit("四周每周六小时，不联网", None, profile_action="import",
                             snapshot_id=snap["id"])
         self.assertEqual(len(group["resources"]), 1)
-        self.assertEqual(group["resources"][0]["location"], str(folder))
+        self.assertTrue(Path(group["resources"][0]["location"]).samefile(folder))
         self.assertIn("按需深读", str(group["imports"]))
         # Turn 0 still uses only the screened snapshot, without running overview or leaking unselected skills.
         self.assertFalse(any(t["role"] == PERSONAL for t in group["turns"]))

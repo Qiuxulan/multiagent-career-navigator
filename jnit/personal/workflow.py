@@ -126,6 +126,9 @@ class PersonalSession:
         intent = dispatch.get('intent')
         event_start=len(self.ledger.state['events'])
         overview = intent == 'profile_overview' or (not intent and self.visits == 1)
+        if dispatch.get("reply_to") and dispatch.get("kind")=="ownership":
+            subject=dispatch.get("subject") or dispatch["reply_to"][:150]
+            task="本次回答所指的项目或经历："+subject+"。用户回答："+task
         trace = dict(phase='overview' if overview else 'focused', queries=[task or goal],
                      local_hits=0, supplemental=False, requests=[], opened=[])
         texts = [r.get('answer', '') for r in history.get('已有发言', []) if r.get('role') in ('用户', '你')]
@@ -167,7 +170,7 @@ class PersonalSession:
         def generate(batch, final=False):
             instructions = advisor_instructions("个人分析") + PROMPT + "\n额外给出 message，2句自然中文。结合一项具体经历讲清眼下最值得做什么，无需复述个人信息或编号。"
             if overview:
-                instructions+="不同课程、论文、项目均需覆盖，本轮每份材料至少保留一条有依据的判断，不合并不同经历。优先选择实际代码、测试和项目报告；评测数字属于项目，口播稿属于分工自述。"
+                instructions+="分开判断不同经历。对每份有效材料提取最有用的事实，模板、依赖、课件和示例不强行转化为个人贡献。只对能改变方向的缺口提出聚焦补查。优先选择实际代码、测试和项目报告；评测数字属于项目，口播稿属于分工自述。"
             if trace.get('requested_roles'):
                 instructions += ('\n按证据类型陈述。任务书只证明要求，代码及测试定义不证明运行通过；调参表和测试集指标分开。'
                                  '不同课程作业之间不能借用分工。第一人称口播稿或未署名的个人贡献说明只算材料自述，'
@@ -185,7 +188,7 @@ class PersonalSession:
                 instructions += dispatch_prompt(dispatch) + (
                     '\n保留 claims、papers 等原字段，artifact 由程序生成。额外返回 planning_context，'
                     '只填写用户明确的 directions、location、career_stage、horizon、weekly_hours、'
-                    'hard_constraints、soft_preferences、priorities。最多两条能改变决定的 dispatch_proposals。'
+                    'hard_constraints、soft_preferences、priorities。intent 必须是提供的动作英文键，不能填角色名。最多两条能改变决定的 dispatch_proposals。'
                     '用户条件引用 USER_GOAL，个人经历引用本轮 claim 的 source。不要转交姓名、联系方式、私有路径。')
                 data['调度指令'] = {k: dispatch[k] for k in ('id', 'intent', 'trigger', 'basis_refs', 'reason',
                                                      'expected_output') if k in dispatch}
@@ -193,7 +196,9 @@ class PersonalSession:
                 data['相关讨论'] = [dict(role=r.get('role'), summary=short(r.get('answer', ''), 240))
                                   for r in history.get('已有发言', [])[-3:]]
             if overview:
-                data['资料覆盖范围']=trace.get('overview_coverage',{})
+                coverage=trace.get('overview_coverage',{})
+                data['资料覆盖范围']={key:coverage[key] for key in ('discovered','units','covered','parsed') if key in coverage}
+                data['资料覆盖范围']['未覆盖主题示例']=[u['path'][:64] for u in coverage.get('uncovered',[])[:8]]
             if github:
                 data['已登记的 GitHub 资料'] = github
                 instructions += ('\n已登记的 GitHub 地址无需再向用户索取。主页可见仓库只作线索，'
@@ -347,7 +352,7 @@ class PersonalSession:
             # just the first four-source extraction batch.
             packet=dict(用户目标=goal[:1800],画像=[dict(id=c["id"],fact=c["fact"],dimension=c.get("dimension"),status=c["status"],basis=c.get("basis")) for c in accepted],
                         可选动作={k:v["role"] for k,v in scenario_catalog().items()})
-            prompt='根据整份已核验画像和用户目标，提出最多两项最值得其他顾问处理的具体问题。不要因缺少个人分工自动要求用户确认。只输出JSON，包含groups空数组、queries空数组、dispatch_proposals数组，元素含intent、question、reason、trigger（new_finding）、basis_refs（画像真实编号或USER_GOAL）；planning_context只记录用户明确条件。'
+            prompt='根据整份已核验画像和用户目标，提出最多两项最值得其他顾问处理的具体问题。不要因缺少个人分工自动要求用户确认。只输出JSON，包含groups空数组、queries空数组、dispatch_proposals数组，元素含intent（只能填允许动作英文键，不能填顾问名）、question、reason、trigger（new_finding）、basis_refs（画像真实编号或USER_GOAL）；planning_context只记录用户明确条件。'
             try:
                 handoff=ask(model,"plan",prompt,packet,trace)
                 if isinstance(handoff.get("dispatch_proposals"),list):value["dispatch_proposals"]=handoff["dispatch_proposals"]
