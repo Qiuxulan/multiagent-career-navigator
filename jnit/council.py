@@ -359,6 +359,8 @@ def visible_voice(c,a):
     if a.get("council") or a.get("reconciled") or a.get("audited"):return clean(a.get("message") or a.get("brief"))
     valid=[f for f in a["findings"] if f.get("id") and live(c.graph,f["id"])]
     if a.get("learning",{}).get("routes"):
+        note=a["learning"].get("revision_note")
+        if note and any(f.get("statement")==note for f in valid):return clean(note)
         if a.get("intent") in ("compare_paths","check_prerequisites") and a["learning"].get("summary"):
             return clean(a["learning"]["summary"])
         plan=a["learning"]

@@ -142,7 +142,7 @@ def run(model,goal,*,role=None,first_role='个人分析',max_turns=20,context=No
         current=active['role'] if active else role
         start=perf_counter()
         if on_start:on_start((active or {}).get("executor",current),task)
-        history={'用户目标':goal,'已有发言':discussion_view(previous+result['turns'])}
+        history={'用户目标':goal,'已有发言':discussion_view((previous if context is not None else carried)+result['turns'])}
         if cooperative and result.get("imports"):
             from .profiles import visible_history
             history["已有发言"] = visible_history(history["已有发言"], coordinator)

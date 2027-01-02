@@ -19,6 +19,7 @@ class Coordinator:
         self.rechecking=False
         self.suggestions={}
         self.protocol_repairs=[]
+        self.request_issues=[]
 
     def opening(self,role):
         intent={'个人分析':'profile_overview','职业匹配':'check_requirements',
@@ -29,11 +30,13 @@ class Coordinator:
     def normalize_request(self,proposal,origin):
         if not isinstance(proposal,dict):return proposal
         value=dict(proposal);changes=[]
+        if not value.get("intent") and isinstance(value.get("action"),str) and value["action"] in SCENARIOS:
+            value["intent"]=value["action"];changes.append("intent")
         for target,aliases in {"question":("details",),"reason":("why",)}.items():
             if not isinstance(value.get(target),str) or not value[target].strip():
                 candidate=next((value[k] for k in aliases if isinstance(value.get(k),str) and value[k].strip()),None)
                 if candidate:value[target]=candidate;changes.append(target)
-        if (not isinstance(value.get("question"),str) or not value["question"].strip()) and isinstance(value.get("reason"),str) and value["reason"].strip() and value.get("intent") in SCENARIOS:
+        if (not isinstance(value.get("question"),str) or not value["question"].strip()) and isinstance(value.get("reason"),str) and value["reason"].strip() and isinstance(value.get("intent"),str) and value["intent"] in SCENARIOS:
             value["question"]=value["reason"];changes.append("question_from_reason")
         if not value.get("basis_refs") and isinstance(value.get("evidence_refs"),list):
             value["basis_refs"]=value["evidence_refs"];changes.append("basis_refs")
@@ -49,6 +52,11 @@ class Coordinator:
         proposal=self.normalize_request(proposal,origin)
         def reject(reason):
             self.rejected.append(dict(origin=origin,proposal=deepcopy(proposal),reason=reason))
+            if origin.startswith("A") and reason in ('动作未定义','缺少具体问题或影响说明','派单依据缺失或无法定位','前置任务不存在','触发类型未定义'):
+                issue=dict(id="R"+str(len(self.request_issues)+1),origin=origin,proposal=deepcopy(proposal),reason=reason,status="open")
+                self.request_issues.append(issue)
+                source=next((a for a in self.artifacts if a["id"]==origin.split()[0]),None)
+                if source is not None:source.setdefault("request_issues",[]).append(issue)
             return None
         if not isinstance(proposal,dict):return reject('派单不是对象')
         intent=proposal.get('intent');question=proposal.get('question');reason=proposal.get('reason')

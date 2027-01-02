@@ -443,6 +443,7 @@ def learning(model,task,history,dispatch):
         plan=reprice(dispatch["scope_plan"],limits)
     elif reuse:
         plan=reprice(old,limits)
+        plan.pop("revision_note",None)
         plan["dispatch_proposals"]=[]
         if not dispatch or intent=="review_work":
             plan=track_effort(plan,goal)
@@ -498,7 +499,7 @@ def learning(model,task,history,dispatch):
     if evaluate_existing:
         prompt="""结合已有方向、验收项、时间表和最新证据回答本轮先修或长期投入比较。
 分别写清已具备基础、最值得验证的差距、长期投入和会改变选择的条件。已有排期和预算由系统复算，不重新估时或搜课。
-缺少一个会改变决定的新方向时可主动提出带引用的后续任务。只返回 JSON {"answer":"三句直接回答","dispatch_proposals":[]}。"""
+岗位样本、门槛或行业风险不足且不同结果会改变安排时，向对应顾问请求核查；成本或先修改变候选可行性时，请职业匹配修订排序。不要自行回答缺乏来源的行业判断，也不必为普通未知反复查个人分工。派单使用intent、question、reason、basis_refs、trigger。只返回 JSON {"answer":"三句直接回答","dispatch_proposals":[]}。"""
         evaluation=workflow_ask(model,"path.review",prompt,data,short)
         plan["summary"]=clean(evaluation.get("answer"),350)
         proposals=evaluation.get("dispatch_proposals")
@@ -515,7 +516,8 @@ def learning(model,task,history,dispatch):
         short["本轮变更要求"]=task
         try:
             change=workflow_ask(model,"path.review", """仅依据已有审核意见、用户补充和旧方案做局部调整。输出 JSON
-{"answer":"保留哪些、根据哪个证据修改什么","pick":0,"changes":[{"id":"任务ID","gate":"更可测的验收条件","fail":"补救措施"}],"switch":"方向切换条件"}。
+{"answer":"保留哪些、根据哪个证据修改什么","pick":0,"changes":[{"id":"任务ID","gate":"更可测的验收条件","fail":"补救措施"}],"switch":"方向切换条件","dispatch_proposals":[]}。
+如果返回依据改变了候选可行性或优先级，通过dispatch_proposals向职业匹配请求修订排序；只有新外部事实确实会改变安排时才补查，已有结果充分时无需派单。每项使用intent、question、reason、basis_refs、trigger。
 pick 是上次方案的路线序号，从0开始。服从职业最终建议。没有修改就保留已有路线。不得伪造新材料或宣称已验收。不得修改工时或声称已压缩，禁止在验收条件和切换条件写准备周期或预算数字。""",data,short)
         except (ValueError, RuntimeError, OSError, TypeError, KeyError):
             change = {}
@@ -525,6 +527,10 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
         if type(choice)==int and choice in range(len(plan["routes"])):
             plan["pick"]=choice
         revised=[]
+        plan.pop("revision_note",None)
+        if clean(change.get("answer")):plan["revision_note"]=clean(change["answer"],350)
+        proposals=change.get("dispatch_proposals")
+        if isinstance(proposals,list):plan["dispatch_proposals"]=[p for p in proposals if isinstance(p,dict)][:2]
         switch=clean(change.get('switch'))
         if switch and not re.search(r"\d+\s*(?:小时|[hH]\b|周)",switch):plan["switch"]=switch
         locked={v["task"] for v in plan['reviews'] if v["verdict"]=="材料通过"}
@@ -634,6 +640,8 @@ pick 是上次方案的路线序号，从0开始。服从职业最终建议。�
             findings[-1].update(statement=f'{r["name"]}，{c["hours"]} 小时，至少 {c["weeks"]} 周，{margin}。',evidence_refs=["USER_GOAL"])
             if r.get('risk') and '岗位' in r['risk']:r["risk"]="岗位适用范围以职业顾问最新核验的样本为准。"
     chosen=plan['routes'][plan['pick']]
+    if plan.get("revision_note"):
+        findings.append(dict(product="L08",statement=plan["revision_note"],state="assumed",evidence_refs=base))
     findings.append(dict(product="L06",statement=chosen["project"],state="assumed",evidence_refs=base))
     findings.append(dict(product="L08",statement="；".join(t["gate"] for t in selected(plan))[:470],
                          state="assumed",evidence_refs=base))

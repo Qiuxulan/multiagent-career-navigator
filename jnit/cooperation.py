@@ -65,6 +65,7 @@ def time_dependent(a, f):
 def restore_pending(c, box, tasks):
     """Rebind receipt/issue ids only to runnable tasks. A missing id must never suppress a check."""
     c.completed_history=[dict(intent=t["intent"],question=t["question"],status=t["status"]) for t in tasks or [] if t["status"] in ("done","resolved","partial")]
+    c.request_issues=[r for a in c.artifacts for r in a.get("request_issues",[])]
     records={e["id"]:e for e in box.receipts}
     for old in tasks or []:
         if old["status"] not in OPEN or old.get("issue") or old.get("peer_repair"):
@@ -472,6 +473,7 @@ class Collaboration(Agenda):
     def completion_gaps(self,handoffs):
         _,final=current(self)
         gaps=[]
+        if any(r["status"]=="open" for r in self.request_issues):gaps.append("仍有协作请求未修复或未说明处理依据")
         if any(t["status"] in OPEN|{"failed","blocked"} for t in self.tasks.values()):
             gaps.append("还有未闭环的协作或恢复任务")
         if self.graph.pending():gaps.append("关键证据冲突尚未处理")
@@ -490,7 +492,7 @@ class Collaboration(Agenda):
             action=tasks[entry["selected"]]
             entry.update(result=action.get("artifact_id"),outcome=action["status"],
                          executor=action.get("executor",action["role"]))
-        data.update(strategy=self.mode,engine="coop-v10",goal_review=deepcopy(getattr(self,"goal_review",{})),
+        data.update(strategy=self.mode,engine="coop-v10",request_issues=deepcopy(self.request_issues),goal_review=deepcopy(getattr(self,"goal_review",{})),
                     goal_reviews=deepcopy(getattr(self,"goal_reviews",[])),discussion_turns=self.group_no)
         return data
 

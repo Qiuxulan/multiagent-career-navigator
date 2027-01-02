@@ -1,76 +1,78 @@
-/* JNIT Frontend Design System — Flat Ultra-Soft Low-Saturation Pastel Theme (No Gradients) */
+/* JobNavigator workspace — indigo accents, neutral surfaces and rounded cards. */
 :root {
   --font-sans: "PingFang SC", "Microsoft YaHei UI", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
 
   /* Flat Surfaces */
-  --bg-base: #fcfbfc;
-  --surface-sidebar: #f6f4f7;
-  --surface-topbar: rgba(252, 251, 252, 0.94);
+  --bg-base: #f4f5f7;
+  --surface-sidebar: #fafbff;
+  --surface-topbar: rgba(244, 245, 247, 0.96);
   --surface-card: #ffffff;
   --surface-solid: #ffffff;
-  --surface-subtle: #f8f6f9;
-  --surface-blush: #fdf8fa;
+  --surface-subtle: #f7f8fa;
+  --surface-blush: #f3f4ff;
   --backdrop: rgba(44, 39, 50, 0.20);
 
   /* Ink & Lines */
-  --ink: #302c34;
-  --ink-2: #524d59;
-  --muted: #787280;
-  --line: #ede9ef;
-  --line-strong: #dfd8e3;
+  --ink: #202127;
+  --ink-2: #535761;
+  --muted: #858995;
+  --line: #e9ebf0;
+  --line-strong: #dce0e8;
 
-  /* Six Ultra-Soft Low-Saturation Flat Pastel Hues: Pink / Orange / Red / Yellow / Blue / Green */
-  --pink: #dfb7c6;
-  --pink-btn-bg: #f7e4eb;
-  --pink-btn-hover: #f0d4df;
-  --pink-btn-border: #e5c3d0;
-  --pink-btn-ink: #7a475a;
-  --pink-ink: #845365;
-  --pink-tint: rgba(223, 183, 198, 0.16);
-  --pink-tint-strong: rgba(223, 183, 198, 0.26);
-  --pink-border: rgba(212, 165, 183, 0.42);
+  --brand-gradient: linear-gradient(115deg, #4f6bf6, #7b55fb);
 
-  --orange: #e3bfa4;
-  --orange-ink: #8c603e;
-  --orange-tint: rgba(227, 191, 164, 0.16);
-  --orange-border: rgba(215, 174, 143, 0.42);
+  /* Role accents keep evidence and advisor identities distinguishable. */
+  --pink: #625df5;
+  --pink-btn-bg: #eef0ff;
+  --pink-btn-hover: #e3e7ff;
+  --pink-btn-border: #dce1ff;
+  --pink-btn-ink: #515cdd;
+  --pink-ink: #555ee8;
+  --pink-tint: rgba(95, 102, 246, 0.08);
+  --pink-tint-strong: rgba(95, 102, 246, 0.14);
+  --pink-border: rgba(95, 102, 246, 0.20);
 
-  --red: #dcaab1;
-  --red-btn-bg: #f6e2e5;
-  --red-btn-hover: #eed2d6;
-  --red-btn-border: #e2b9bf;
-  --red-btn-ink: #8d4551;
-  --red-ink: #924955;
-  --red-tint: rgba(220, 170, 177, 0.16);
-  --red-border: rgba(210, 152, 160, 0.42);
+  --orange: #ffa552;
+  --orange-ink: #a36526;
+  --orange-tint: rgba(255, 165, 82, 0.11);
+  --orange-border: rgba(255, 165, 82, 0.24);
 
-  --yellow: #dfce9b;
-  --yellow-ink: #7d6832;
-  --yellow-tint: rgba(223, 206, 155, 0.20);
-  --yellow-border: rgba(209, 189, 132, 0.46);
+  --red: #e8838c;
+  --red-btn-bg: #fff1f2;
+  --red-btn-hover: #ffe5e8;
+  --red-btn-border: #f1cdd2;
+  --red-btn-ink: #a74856;
+  --red-ink: #a74856;
+  --red-tint: rgba(232, 131, 140, 0.10);
+  --red-border: rgba(232, 131, 140, 0.24);
 
-  --blue: #a7c2de;
-  --blue-ink: #43658a;
-  --blue-tint: rgba(167, 194, 222, 0.17);
-  --blue-border: rgba(151, 181, 212, 0.42);
+  --yellow: #e2b950;
+  --yellow-ink: #8b6c24;
+  --yellow-tint: rgba(226, 185, 80, 0.13);
+  --yellow-border: rgba(226, 185, 80, 0.25);
 
-  --green: #a3cebc;
-  --green-ink: #3c6e5b;
-  --green-tint: rgba(163, 206, 188, 0.17);
-  --green-border: rgba(145, 194, 173, 0.42);
+  --blue: #5672ef;
+  --blue-ink: #4560cf;
+  --blue-tint: rgba(86, 114, 239, 0.09);
+  --blue-border: rgba(86, 114, 239, 0.20);
+
+  --green: #29b9a9;
+  --green-ink: #158776;
+  --green-tint: rgba(41, 185, 169, 0.09);
+  --green-border: rgba(41, 185, 169, 0.22);
 
   /* Elevation & Radii */
-  --shadow-xs: 0 1px 2px rgba(48, 44, 52, 0.04);
-  --shadow-sm: 0 4px 12px rgba(48, 44, 52, 0.05);
-  --shadow-md: 0 12px 28px rgba(48, 44, 52, 0.08);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --shadow-xs: 0 2px 4px rgba(30, 40, 70, 0.025);
+  --shadow-sm: 0 5px 18px rgba(30, 40, 70, 0.045);
+  --shadow-md: 0 12px 36px rgba(30, 40, 70, 0.075);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
 
   /* Layout dimensions */
-  --sidebar-w: 256px;
+  --sidebar-w: 260px;
   --topbar-h: 60px;
   --context-w: 292px;
 }
@@ -230,12 +232,12 @@ body.sidebar-open .sidebar-backdrop {
 }
 
 .brand-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--pink-btn-bg);
-  border: 1px solid var(--pink-btn-border);
-  color: var(--pink-btn-ink);
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--brand-gradient);
+  border: 1px solid transparent;
+  color: #ffffff;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -292,17 +294,17 @@ body.sidebar-open .sidebar-backdrop {
   gap: 8px;
   padding: 10px 14px;
   margin-bottom: 18px;
-  border: 1px solid var(--pink-btn-border);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--pink-btn-bg);
-  color: var(--pink-btn-ink);
+  background: var(--brand-gradient);
+  color: #ffffff;
   font-size: 13.5px;
   font-weight: 650;
   box-shadow: var(--shadow-xs);
 }
 
 .new-button:hover:not(:disabled) {
-  background: var(--pink-btn-hover);
+  filter: brightness(1.04);
   transform: translateY(-1px);
 }
 

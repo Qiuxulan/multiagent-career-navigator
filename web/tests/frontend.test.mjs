@@ -287,12 +287,13 @@ test('Overview & offline standalone export HTML expand details, escape HTML, and
   assert.ok(byteLength(doc) > 200);
 });
 
-test('Stylesheets use flat pastel tokens with zero CSS gradients and standalone offline export embeds deliveries.css', () => {
+test('JobNavigator theme uses indigo accents and standalone offline export embeds deliveries.css', () => {
   const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const styleCss = fs.readFileSync(path.join(webDir, 'style.css'), 'utf8');
   const deliveriesCss = fs.readFileSync(path.join(webDir, 'deliveries.css'), 'utf8');
 
-  assert.equal(/(?:linear|radial|conic)-gradient\s*\(/i.test(styleCss), false);
+  assert.match(styleCss, /--brand-gradient:\s*linear-gradient/);
+  assert.match(styleCss, /--bg-base:\s*#f4f5f7/);
   assert.equal(/(?:linear|radial|conic)-gradient\s*\(/i.test(deliveriesCss), false);
 
   const offlineHtml = buildExportDocument({

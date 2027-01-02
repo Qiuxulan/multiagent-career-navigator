@@ -1,46 +1,46 @@
-/* JNIT Standalone Deliverable, Personal Profile & Offline Export Stylesheet (Flat Low-Saturation Pastel, No Gradients) */
+/* Reports and offline exports share the JobNavigator visual system. */
 .paper,
 .folio {
   --f-sans: "PingFang SC", "Microsoft YaHei UI", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --f-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
-  --f-ink: #302c34;
-  --f-ink-2: #524d59;
-  --f-muted: #787280;
-  --f-line: #ede9ef;
-  --f-line-strong: #dfd8e3;
-  --f-subtle: #f8f6f9;
-  --f-blush: #fdf8fa;
-  --f-pink: #dfb7c6;
-  --f-pink-ink: #845365;
-  --f-pink-tint: rgba(223, 183, 198, 0.16);
-  --f-pink-bd: rgba(212, 165, 183, 0.42);
-  --f-orange: #e3bfa4;
-  --f-orange-ink: #8c603e;
-  --f-orange-tint: rgba(227, 191, 164, 0.16);
-  --f-orange-bd: rgba(215, 174, 143, 0.42);
-  --f-red: #dcaab1;
-  --f-red-ink: #924955;
-  --f-red-tint: rgba(220, 170, 177, 0.16);
-  --f-red-bd: rgba(210, 152, 160, 0.42);
-  --f-yellow: #dfce9b;
-  --f-yellow-ink: #7d6832;
-  --f-yellow-tint: rgba(223, 206, 155, 0.20);
-  --f-yellow-bd: rgba(209, 189, 132, 0.46);
-  --f-blue: #a7c2de;
-  --f-blue-ink: #43658a;
-  --f-blue-tint: rgba(167, 194, 222, 0.17);
-  --f-blue-bd: rgba(151, 181, 212, 0.42);
-  --f-green: #a3cebc;
-  --f-green-ink: #3c6e5b;
-  --f-green-tint: rgba(163, 206, 188, 0.17);
-  --f-green-bd: rgba(145, 194, 173, 0.42);
+  --f-ink: #202127;
+  --f-ink-2: #535761;
+  --f-muted: #858995;
+  --f-line: #e9ebf0;
+  --f-line-strong: #dce0e8;
+  --f-subtle: #f7f8fa;
+  --f-blush: #f3f4ff;
+  --f-pink: #625df5;
+  --f-pink-ink: #555ee8;
+  --f-pink-tint: rgba(95, 102, 246, 0.08);
+  --f-pink-bd: rgba(95, 102, 246, 0.20);
+  --f-orange: #ffa552;
+  --f-orange-ink: #a36526;
+  --f-orange-tint: rgba(255, 165, 82, 0.11);
+  --f-orange-bd: rgba(255, 165, 82, 0.24);
+  --f-red: #e8838c;
+  --f-red-ink: #a74856;
+  --f-red-tint: rgba(232, 131, 140, 0.10);
+  --f-red-bd: rgba(232, 131, 140, 0.24);
+  --f-yellow: #e2b950;
+  --f-yellow-ink: #8b6c24;
+  --f-yellow-tint: rgba(226, 185, 80, 0.13);
+  --f-yellow-bd: rgba(226, 185, 80, 0.25);
+  --f-blue: #5672ef;
+  --f-blue-ink: #4560cf;
+  --f-blue-tint: rgba(86, 114, 239, 0.09);
+  --f-blue-bd: rgba(86, 114, 239, 0.20);
+  --f-green: #29b9a9;
+  --f-green-ink: #158776;
+  --f-green-tint: rgba(41, 185, 169, 0.09);
+  --f-green-bd: rgba(41, 185, 169, 0.22);
 }
 
 /* Offline exported HTML document shell */
 body.paper {
   margin: 0;
   padding: 28px 18px 48px;
-  background: #f6f4f7;
+  background: #f4f5f7;
   color: var(--f-ink);
   font-family: var(--f-sans);
   -webkit-font-smoothing: antialiased;

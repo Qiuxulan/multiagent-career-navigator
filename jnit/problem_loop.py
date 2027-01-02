@@ -14,6 +14,27 @@ from .publication import is_final_artifact
 FINAL_ONLY=("finalize_recommendation","feedback_impact")
 
 
+def resolve_answered_returns(c, rows):
+    """A later reply can fulfil a queued callback; retain the causal evidence."""
+    for row in rows if isinstance(rows,list) else []:
+        if not isinstance(row,dict) or not row.get("reason"):continue
+        task=c.tasks.get(row.get("id"))
+        if not task or task["status"]!="pending" or not task.get("feedback_return"):continue
+        target=c.tasks.get(task.get("returned_task"),{}).get("artifact_id")
+        returned=next((a for a in c.artifacts if a["id"]==target),None)
+        if not returned:continue
+        supplied=row.get("basis_refs",[])
+        refs=[r for r in supplied if isinstance(r,str) and live(c.graph,r)] if isinstance(supplied,list) else []
+        for a in c.artifacts[c.artifacts.index(returned)+1:]:
+            ids={f["id"] for f in a.get("findings",[])}
+            if a["role"]!=task["role"] or not a.get("reconciled") or not refs or not set(refs)<=ids:continue
+            returned_ids={f["id"] for f in returned.get("findings",[])}|{target}
+            if not any(returned_ids.intersection(f.get("evidence_refs",[])) for f in a["findings"] if f["id"] in refs):continue
+            task.update(status="resolved",artifact_id=a["id"],resolved_by=refs,
+                        resolution_reason=str(row["reason"])[:300])
+            break
+
+
 def _queue_synthesis(c,reason):
     refs=[a["id"] for a in c.artifacts if not is_final_artifact(a)
           and any(live(c.graph,f["id"]) for f in a.get("findings",[]))]
@@ -29,10 +50,13 @@ def _queue_synthesis(c,reason):
 def review_goal(c,model, *, interim=False):
     _,final=current(c)
     if not c.artifacts:return
-    if not interim and final and final.get("goal_checked") and not c.dirty:
+    issues=[r for r in c.request_issues if r["status"]=="open"]
+    if not interim and final and final.get("goal_checked") and not c.dirty and not issues:
         c.goal_review=dict(ready=True,reason="沿用已经逐项核查且未受新事实影响的结论",gaps=[])
         return
-    pending = [dict(id=t["id"],intent=t["intent"], question=t["question"][:160])
+    pending = [dict(id=t["id"],intent=t["intent"], question=t["question"][:250],
+                    reason=t["reason"][:300],trigger=t.get("trigger"),
+                    requested_by=t.get("origin"),return_required=bool(t.get("return_requests") or t.get("feedback_return")))
                for t in c.tasks.values() if t["status"] == "pending"]
     if (pending and not interim) or c.graph.pending() or any(
             t["status"] in ("running","retry_wait","failed","blocked") for t in c.tasks.values()):
@@ -74,11 +98,15 @@ def review_goal(c,model, *, interim=False):
         review="在途复查，仅补未覆盖问题" if interim else "交付前核查",
         questions=getattr(c,"goal_questions",[]),
         completed=[dict(intent=t["intent"],question=t["question"][:110],status=t["status"]) for t in (getattr(c,"completed_history",[])+list(c.tasks.values()))[-16:]],
-        rejected=c.rejected[-4:],
+        rejected=c.rejected[-4:],request_issues=issues[-4:],
         actions={k:dict(role=v[0],when=v[1]) for k,v in SCENARIOS.items() if k not in FINAL_ONLY})
     prompt="""逐项检查用户原问题是否得到有依据的回答。按问题完成情况派单，不以角色齐全、轮数或固定报告顺序判断。
 不把顾问自行扩大的全市岗位总量统计或全部代码作者审计当作用户原任务的硬条件。已有可核实样本可作带范围限制的比较。
 pending 内在途任务无需重派。如用户原问题均已回答或有边界，剩余在途项只是重复、扩展或可选验证，返回 ready=true，额外给 "defer":[{"id":"在途任务编号","reason":"为什么不影响原目标"}]。逐项说明。明确要求的任务、冲突、回传和条件变更不得推迟。用户只询问方向时别自行扩大成详细作品排期或执行作品。
+判断请求必要性必须同时看pending的question和reason。请求方已说明不同结果会改变候选、先修或投入时，不得仅将问题改称“背景信息”就结束；先完成请求并回传，或指出哪条后续有效证据已消除了该决策依赖。
+request_issues是未成功入队的协作请求，不是已核查的证据边界。对每项返回request_resolutions数组：{"id":"R编号","decision":"retry/close","reason":"处理理由","basis_refs":["有效依据"],"request":{完整修正后的派单}}。有效且影响选择的请求用retry；仅重复、无关或已有结果明确回答时才close并引用依据。不得因字段错误、调用失败或没有进入队列就认为问题已解决。
+若在途回传已被同一顾问后来的实际修订回答，可返回answered_returns数组，每项含id、basis_refs、reason，引用该顾问后来的修订判断，解释如何回答原问题。这是合并已完成的回应，不是延后必要回传；没有实际回应时不能关闭。
+按职责拆分任务：岗位样本和门槛交职业匹配，行业前景和风险交行业分析，个人已有基础交个人分析，学习先修、投入和阶段安排交学习规划。不要让学习规划代替行业或职业检索；多个维度影响排序时分别派单，已有结果则复用。学习成本或行业结果改变候选可行性后，让职业匹配修订排序；排序影响计划后让学习规划修改受影响阶段，不必重写全部报告。
 尚未比较投入、行业变化等用户明确或决策必需的问题应尽早纳入，不必等待其余细节。若已有部分结论，说明仍缺哪一项会改变决策的新事实。无变化不再追问同一事实。
 第一次将用户实际要求列成2至6个简短问题；后续保留 questions 中的问题编号，更新其完成情况，不删除尚未回答的问题。
 返回 JSON {"ready":false,"reason":"本轮完成或未完成的具体理由","checks":[{"id":"Q1","question":"用户要求的问题","status":"answered/open/bounded","basis_refs":["真实结果编号"],"reason":"证据如何回答；或为什么只能保留边界"}],"tasks":[{"intent":"允许动作","question":"待核查的具体问题","reason":"会改变哪个判断","trigger":"blocking_gap","basis_refs":["真实编号"]}]}。
@@ -100,6 +128,19 @@ answered必须引用已完成结果，bounded仅用于资料或公开证据确�
         c.goal_review=dict(ready=False,gaps=["目标完成核查未成功，保留已完成成果"],error=type(exc).__name__)
         c.goal_reviews=getattr(c,"goal_reviews",[])+[dict(c.goal_review)]
         return
+    for resolution in value.get("request_resolutions",[]) if isinstance(value.get("request_resolutions"),list) else []:
+        if not isinstance(resolution,dict) or not resolution.get("reason"):continue
+        issue=next((r for r in issues if r["id"]==resolution.get("id")),None)
+        if not issue:continue
+        if resolution.get("decision")=="retry" and isinstance(resolution.get("request"),dict):
+            task=c.add(resolution["request"],issue["origin"])
+            if task:issue.update(status="recovered",task=task["id"],resolution_reason=str(resolution["reason"])[:300])
+        elif resolution.get("decision")=="close":
+            refs=resolution.get("basis_refs",[])
+            if isinstance(refs,list) and refs and any(r!="USER_GOAL" for r in refs) and all(isinstance(r,str) and r in c.refs for r in refs):
+                issue.update(status="closed",basis_refs=refs,resolution_reason=str(resolution["reason"])[:300])
+    resolve_answered_returns(c,value.get("answered_returns"))
+    pending=[v for v in pending if c.tasks[v["id"]]["status"]=="pending"]
     checks=[];valid=c.refs
     for row in value.get("checks",[]) if isinstance(value.get("checks"),list) else []:
         if not isinstance(row,dict) or not row.get("id") or not row.get("question"):continue
@@ -125,7 +166,9 @@ answered必须引用已完成结果，bounded仅用于资料或公开证据确�
                 task["reuse_evidence"]=True
             added.append(task["id"])
     unanswered=[v["question"] for v in checks if v["status"]=="open"]
-    covered = value.get("ready") is True and bool(checks) and not unanswered and not proposed and not added
+    unresolved_requests=any(r["status"]=="open" for r in c.request_issues)
+    recovered_work=any(t["status"] in ("pending","running","retry_wait") for t in c.tasks.values() if any(r.get("task")==t["id"] for r in c.request_issues))
+    covered = value.get("ready") is True and bool(checks) and not unanswered and not proposed and not added and not unresolved_requests and not recovered_work
     deferred = {}
     if covered and interim and pending and isinstance(value.get("defer"),list):
         # The model may retire discretionary follow-ups only with an explicit
@@ -137,7 +180,7 @@ answered必须引用已完成结果，bounded仅用于资料或公开证据确�
         if (any(q["status"]=="answered" for q in checks)
                 and all(t["id"] in reasons and (t["origin"].startswith("A") or t["origin"]=="问题缺口")
                     and not any(t.get(k) for k in ("addressed","issue","event","recheck","feedback_return"))
-                    and t.get("trigger") not in ("evidence_conflict","condition_changed","initial_question")
+                    and t.get("trigger") not in ("blocking_gap","evidence_conflict","condition_changed","initial_question")
                     for t in candidates)):
             for t in candidates:
                 deferred[t["id"]]=reasons[t["id"]]
@@ -145,6 +188,7 @@ answered必须引用已完成结果，bounded仅用于资料或公开证据确�
     ready=covered and (not interim or bool(deferred))
     gaps=unanswered or (["必要协作请求未能进入队列，尚不能判定完成"] if proposed and not added else [])
     if not checks:gaps.append("尚未逐项核对用户要求")
+    if unresolved_requests:gaps.append("仍有未处理的协作请求，不能将派单失败当作已解决")
     c.goal_review=dict(ready=ready,interim=interim,deferred=deferred,reason=str(value.get("reason",""))[:400],checks=checks,gaps=gaps,tasks=added)
     c.goal_reviews=getattr(c,"goal_reviews",[])+[dict(c.goal_review,artifacts=[a["id"] for a in c.artifacts])]
     if ready:_queue_synthesis(c,c.goal_review["reason"])
